@@ -1,0 +1,74 @@
+require("dotenv").config();
+const logger = require("../utils/logger");
+
+const config = {
+  app: {
+    name: process.env.APP_NAME || "data-collector",
+    port: parseInt(process.env.APP_PORT) || 3001,
+    env: process.env.NODE_ENV || "development",
+  },
+
+  rabbitmq: {
+    url: process.env.RABBITMQ_URL,
+    exchangePrices: process.env.RABBITMQ_EXCHANGE_PRICES || "raw-prices",
+    exchangeType: process.env.RABBITMQ_EXCHANGE_TYPE || "fanout",
+    queueProcessor: process.env.RABBITMQ_QUEUE_PROCESSOR,
+    queueML: process.env.RABBITMQ_QUEUE_ML,
+    prefetch: parseInt(process.env.RABBITMQ_PREFETCH) || 10,
+    reconnectDelay: parseInt(process.env.RABBITMQ_RECONNECT_DELAY_MS) || 5000,
+    maxReconnectAttempts: parseInt(process.env.RABBITMQ_MAX_RECONNECT_ATTEMPTS) || 10,
+    exchangeSymbols: process.env.RABBITMQ_EXCHANGE_SYMBOLS,
+    queueSymbolSync: process.env.RABBITMQ_QUEUE_SYMBOL_SYNC,
+  },
+
+  ssi: {
+    apiUrl: process.env.SSI_API_URL,
+    accessJwt: process.env.SSI_ACCESS_JWT,
+    consumerId: process.env.SSI_CONSUMER_ID,
+    consumerSecret: process.env.SSI_CONSUMER_SECRET,
+    timeout: parseInt(process.env.SSI_TIMEOUT_MS) || 8000,
+  },
+
+  cafef: {
+    apiUrl: process.env.CAFEF_API_URL,
+    timeout: parseInt(process.env.CAFEF_TIMEOUT_MS) || 10000,
+  },
+
+  cron: {
+    stockPrice: process.env.CRON_STOCK_PRICE,
+    marketIndex: process.env.CRON_MARKET_INDEX,
+    symbolList: process.env.CRON_SYMBOL_LIST,
+  },
+
+  trading: {
+    timezone: process.env.TRADING_TIMEZONE || "Asia/Ho_Chi_Minh",
+    morningStart: process.env.TRADING_MORNING_START || "09:00",
+    morningEnd: process.env.TRADING_MORNING_END || "11:30",
+    afternoonStart: process.env.TRADING_AFTERNOON_START || "13:00",
+    afternoonEnd: process.env.TRADING_AFTERNOON_END || "14:45",
+    days: process.env.TRADING_DAYS 
+      ? process.env.TRADING_DAYS.split(",").map(d => parseInt(d.trim())) 
+      : [1, 2, 3, 4, 5],
+  },
+
+  retry: {
+    maxAttempts: parseInt(process.env.RETRY_MAX_ATTEMPTS) || 3,
+    initialDelay: parseInt(process.env.RETRY_INITIAL_DELAY_MS) || 1000,
+    maxDelay: parseInt(process.env.RETRY_MAX_DELAY_MS) || 15000,
+  },
+
+  rateLimit: {
+    minInterval: parseInt(process.env.RATE_LIMIT_MIN_INTERVAL_MS) || 500,
+  },
+
+  defaultSymbols: process.env.DEFAULT_SYMBOLS 
+    ? process.env.DEFAULT_SYMBOLS.split(",").map(s => s.trim()) 
+    : [],
+  
+  defaultIndexSymbols: process.env.DEFAULT_INDEX_SYMBOLS 
+    ? process.env.DEFAULT_INDEX_SYMBOLS.split(",").map(s => s.trim()) 
+    : [],
+};
+
+logger.info("✅ Configuration loaded successfully");
+module.exports = config;

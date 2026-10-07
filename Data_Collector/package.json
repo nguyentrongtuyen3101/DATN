@@ -1,0 +1,46 @@
+{
+  "name": "data-collector",
+  "version": "2.0.0",
+  "description": "Data Collector Service - Thu thập giá cổ phiếu & chỉ số thị trường VN (Kiến trúc v2.0)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "lint": "eslint src/**/*.js",
+    "lint:fix": "eslint src/**/*.js --fix",
+    "test": "echo \"No tests yet\" && exit 0"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.3",
+    "axios": "^1.6.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "helmet": "^7.1.0",
+    "moment-timezone": "^0.5.43",
+    "node-cron": "^3.0.3",
+    "winston": "^3.11.0",
+    "ws": "^8.21.1"
+  },
+  "devDependencies": {
+    "eslint": "^8.54.0",
+    "eslint-config-standard": "^17.1.0",
+    "eslint-plugin-import": "^2.29.0",
+    "eslint-plugin-n": "^16.3.1",
+    "eslint-plugin-promise": "^6.1.1",
+    "nodemon": "^3.0.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "author": "Your Name",
+  "license": "ISC",
+  "keywords": [
+    "stock",
+    "data-collector",
+    "ssi",
+    "cafef",
+    "rabbitmq",
+    "microservices"
+  ]
+}
