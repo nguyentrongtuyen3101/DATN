@@ -1,0 +1,135 @@
+{
+  "app": {
+    "brandPrefix": "Orca",
+    "brandSuffix": "Vision",
+    "logoAlt": "OrcaVision 标志",
+    "nav": {
+      "market": "市场"
+    }
+  },
+  "preferences": {
+    "language": "语言",
+    "languages": {
+      "vi": "Việt Nam",
+      "en": "English",
+      "zh": "China"
+    },
+    "theme": {
+      "toggle": "切换浅色 / 深色模式",
+      "light": "浅色模式",
+      "dark": "深色模式"
+    }
+  },
+  "auth": {
+    "login": "登录",
+    "logout": "退出登录",
+    "account": "账户",
+    "adminBadge": "管理员",
+    "checkFailed": "无法验证访问权限",
+    "loginRequired": {
+      "title": "需要登录",
+      "description": "请登录后使用此功能。"
+    },
+    "forbidden": {
+      "title": "无访问权限",
+      "description": "您的账户无权使用此功能。"
+    }
+  },
+  "account": {
+    "title": "账户",
+    "description": "通过 Microsoft Entra External ID 登录的信息。",
+    "displayName": "显示名称",
+    "email": "邮箱",
+    "roles": "角色",
+    "systemId": "系统 ID",
+    "entraOid": "Entra 对象 ID",
+    "role": {
+      "user": "用户",
+      "admin": "管理员"
+    }
+  },
+  "market": {
+    "overview": {
+      "title": "市场概览",
+      "subtitle": "越南股市（SSI）与加密货币（Binance）"
+    },
+    "sections": {
+      "index": "指数",
+      "crypto": "加密货币"
+    },
+    "session": {
+      "exchange": "HOSE",
+      "open": "交易中",
+      "break": "午间休市",
+      "preOpen": "等待开盘",
+      "closed": "已收盘"
+    },
+    "card": {
+      "updatedAt": "更新于 {{time}}",
+      "noData": "暂无数据",
+      "loadFailed": "无法加载价格"
+    },
+    "detail": {
+      "back": "市场",
+      "notFound": {
+        "title": "未找到代码 {{ticker}}",
+        "description": "该代码不存在或尚未被系统跟踪。"
+      },
+      "stats": {
+        "open": "开盘",
+        "high": "最高",
+        "low": "最低",
+        "volume": "成交量"
+      },
+      "chart": "价格走势",
+      "timeframe": "时间周期",
+      "timeframes": {
+        "1m": "1分钟K线",
+        "5m": "5分钟K线",
+        "1h": "1小时K线",
+        "1d": "日K线"
+      },
+      "indicators": "技术指标",
+      "indicator": {
+        "bb": "布林带 (20, 2)",
+        "rsi": "RSI (14)",
+        "macd": "MACD (12, 26, 9)"
+      },
+      "indicatorsLogin": "登录后查看指标",
+      "indicatorFailed": "无法加载指标：{{name}}",
+      "noCandles": "该时间周期暂无K线数据。",
+      "notTracked": "该代码不在系统定期采集价格的列表中。",
+      "chartFailed": "无法加载图表"
+    }
+  },
+  "symbols": {
+    "title": "代码列表",
+    "searchPlaceholder": "搜索代码或名称…",
+    "empty": "没有匹配的代码。",
+    "loadingMore": "已显示 {{shown}}/{{total}} 个代码，向下滚动查看更多",
+    "allShown": "已显示全部 {{total}} 个代码",
+    "columns": {
+      "ticker": "代码",
+      "name": "名称",
+      "exchange": "交易所",
+      "type": "类型"
+    },
+    "assetType": {
+      "stock": "股票",
+      "crypto": "加密货币",
+      "index": "指数"
+    }
+  },
+  "errors": {
+    "generic": "出现错误",
+    "loadFailed": "无法加载数据",
+    "network": "无法连接服务器，请检查后端是否已启动",
+    "server": "服务器错误（HTTP {{status}}）",
+    "unknown": "发生未知错误"
+  },
+  "notFound": {
+    "title": "页面不存在",
+    "description": "链接不存在或已被更改。",
+    "backHome": "返回首页"
+  }
+}

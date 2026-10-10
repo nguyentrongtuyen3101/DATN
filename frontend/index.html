@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/jpeg" href="/orca.jpeg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OrcaVision</title>
+    <script>
+      // Áp giao diện sáng / tối trước khi trang vẽ để không bị nháy màu (khoá trùng src/lib/theme)
+      ;(function () {
+        try {
+          var t = localStorage.getItem('orcavision-theme')
+          if (t !== 'light' && t !== 'dark') {
+            t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+          }
+          document.documentElement.classList.toggle('dark', t === 'dark')
+          document.documentElement.style.colorScheme = t
+        } catch (e) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,159 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/inter';
+
+/*
+ * Design system OrcaVision: giao diện sàn giao dịch hiện đại.
+ * 2 chế độ sáng / tối (class .dark trên <html>). Cam = hành động chính + điểm nhấn,
+ * xanh / đỏ = tăng / giảm.
+ * Chữ trên nền cam luôn màu đen (tương phản ~7:1; chữ trắng trên cam chỉ ~2.9:1).
+ */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Chế độ sáng (mặc định khi hệ điều hành đặt sáng) */
+:root {
+  /* Bảng màu gốc */
+  --orange: #ff7a1a;
+  --orange-hover: #ff8c3a;
+  --brand: #c2410c; /* chữ / icon cam trên nền sáng (tương phản ~5:1) */
+  --up: #0a8754;
+  --down: #d92d43;
+
+  /* Các lớp nền: trang < thẻ < phần nổi (menu, popover) */
+  --background: #f5f6f8;
+  --foreground: #0f1419;
+  --card: #ffffff;
+  --card-foreground: #0f1419;
+  --popover: #ffffff;
+  --popover-foreground: #0f1419;
+  --primary: var(--orange);
+  --primary-foreground: #111111;
+  --secondary: #eef0f3;
+  --secondary-foreground: #0f1419;
+  --muted: #eef0f3;
+  --muted-foreground: #5c6775;
+  --accent: #e7eaee;
+  --accent-foreground: #0f1419;
+  --destructive: var(--down);
+  --border: #e1e5ea;
+  --input: #d5dae1;
+  --ring: var(--orange);
+
+  --chart-1: var(--orange);
+  --chart-2: var(--up);
+  --chart-3: var(--down);
+  --chart-4: #2f6fe4;
+  --chart-5: #5c6775;
+
+  --radius: 0.625rem;
+
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+/* Chế độ tối: nền đen nhiều lớp kiểu sàn giao dịch */
+.dark {
+  --brand: #ff8c3a;
+  --up: #16c784;
+  --down: #f6465d;
+
+  --background: #0b0d10;
+  --foreground: #e7e9ec;
+  --card: #12161b;
+  --card-foreground: #e7e9ec;
+  --popover: #181d24;
+  --popover-foreground: #e7e9ec;
+  --primary-foreground: #0b0d10;
+  --secondary: #1b2129;
+  --secondary-foreground: #e7e9ec;
+  --muted: #1b2129;
+  --muted-foreground: #8b949e;
+  --accent: #222a33;
+  --accent-foreground: #e7e9ec;
+  --border: #232b35;
+  --input: #2a333e;
+  --chart-4: #4c8dff;
+  --chart-5: #8b949e;
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-orange: var(--orange);
+  --color-orange-hover: var(--orange-hover);
+  --color-brand: var(--brand);
+  --color-up: var(--up);
+  --color-down: var(--down);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground text-sm antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--orange) 70%, transparent);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--orange) 35%, transparent);
+  }
+}

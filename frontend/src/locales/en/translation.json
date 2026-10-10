@@ -1,0 +1,135 @@
+{
+  "app": {
+    "brandPrefix": "Orca",
+    "brandSuffix": "Vision",
+    "logoAlt": "OrcaVision logo",
+    "nav": {
+      "market": "Markets"
+    }
+  },
+  "preferences": {
+    "language": "Language",
+    "languages": {
+      "vi": "Việt Nam",
+      "en": "English",
+      "zh": "China"
+    },
+    "theme": {
+      "toggle": "Toggle light / dark mode",
+      "light": "Light mode",
+      "dark": "Dark mode"
+    }
+  },
+  "auth": {
+    "login": "Sign in",
+    "logout": "Sign out",
+    "account": "Account",
+    "adminBadge": "Admin",
+    "checkFailed": "Could not verify your access",
+    "loginRequired": {
+      "title": "Sign in required",
+      "description": "Sign in to use this feature."
+    },
+    "forbidden": {
+      "title": "Access denied",
+      "description": "Your account does not have permission to use this feature."
+    }
+  },
+  "account": {
+    "title": "Account",
+    "description": "Sign-in details from Microsoft Entra External ID.",
+    "displayName": "Display name",
+    "email": "Email",
+    "roles": "Roles",
+    "systemId": "System ID",
+    "entraOid": "Entra Object ID",
+    "role": {
+      "user": "User",
+      "admin": "Administrator"
+    }
+  },
+  "market": {
+    "overview": {
+      "title": "Market overview",
+      "subtitle": "Vietnamese stocks (SSI) and crypto (Binance)"
+    },
+    "sections": {
+      "index": "Indices",
+      "crypto": "Crypto"
+    },
+    "session": {
+      "exchange": "HOSE",
+      "open": "Trading",
+      "break": "Lunch break",
+      "preOpen": "Pre-open",
+      "closed": "Closed"
+    },
+    "card": {
+      "updatedAt": "Updated {{time}}",
+      "noData": "No data yet",
+      "loadFailed": "Could not load price"
+    },
+    "detail": {
+      "back": "Market",
+      "notFound": {
+        "title": "Symbol {{ticker}} not found",
+        "description": "The symbol does not exist or is not tracked yet."
+      },
+      "stats": {
+        "open": "Open",
+        "high": "High",
+        "low": "Low",
+        "volume": "Volume"
+      },
+      "chart": "Price chart",
+      "timeframe": "Timeframe",
+      "timeframes": {
+        "1m": "1-minute candles",
+        "5m": "5-minute candles",
+        "1h": "1-hour candles",
+        "1d": "Daily candles"
+      },
+      "indicators": "Technical indicators",
+      "indicator": {
+        "bb": "Bollinger (20, 2)",
+        "rsi": "RSI (14)",
+        "macd": "MACD (12, 26, 9)"
+      },
+      "indicatorsLogin": "Sign in to view indicators",
+      "indicatorFailed": "Could not load indicator: {{name}}",
+      "noCandles": "No candle data for this timeframe yet.",
+      "notTracked": "This symbol is not on the list the system collects prices for.",
+      "chartFailed": "Could not load chart"
+    }
+  },
+  "symbols": {
+    "title": "Symbols",
+    "searchPlaceholder": "Search ticker or name...",
+    "empty": "No matching symbols.",
+    "loadingMore": "Showing {{shown}} of {{total}} symbols, scroll for more",
+    "allShown": "All {{total}} symbols shown",
+    "columns": {
+      "ticker": "Ticker",
+      "name": "Name",
+      "exchange": "Exchange",
+      "type": "Type"
+    },
+    "assetType": {
+      "stock": "Stocks",
+      "crypto": "Crypto",
+      "index": "Indices"
+    }
+  },
+  "errors": {
+    "generic": "Something went wrong",
+    "loadFailed": "Could not load data",
+    "network": "Cannot reach the server, check that the backend is running",
+    "server": "Server error (HTTP {{status}})",
+    "unknown": "An unknown error occurred"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "The link does not exist or has been changed.",
+    "backHome": "Back to home"
+  }
+}

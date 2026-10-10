@@ -1,0 +1,135 @@
+{
+  "app": {
+    "brandPrefix": "Orca",
+    "brandSuffix": "Vision",
+    "logoAlt": "Logo OrcaVision",
+    "nav": {
+      "market": "Thị trường"
+    }
+  },
+  "preferences": {
+    "language": "Ngôn ngữ",
+    "languages": {
+      "vi": "Việt Nam",
+      "en": "English",
+      "zh": "China"
+    },
+    "theme": {
+      "toggle": "Đổi giao diện sáng / tối",
+      "light": "Giao diện sáng",
+      "dark": "Giao diện tối"
+    }
+  },
+  "auth": {
+    "login": "Đăng nhập",
+    "logout": "Đăng xuất",
+    "account": "Tài khoản",
+    "adminBadge": "Admin",
+    "checkFailed": "Không kiểm tra được quyền truy cập",
+    "loginRequired": {
+      "title": "Cần đăng nhập",
+      "description": "Đăng nhập để dùng chức năng này."
+    },
+    "forbidden": {
+      "title": "Không có quyền truy cập",
+      "description": "Tài khoản của bạn không có quyền dùng chức năng này."
+    }
+  },
+  "account": {
+    "title": "Tài khoản",
+    "description": "Thông tin đăng nhập qua Microsoft Entra External ID.",
+    "displayName": "Tên hiển thị",
+    "email": "Email",
+    "roles": "Vai trò",
+    "systemId": "ID hệ thống",
+    "entraOid": "Entra Object ID",
+    "role": {
+      "user": "Người dùng",
+      "admin": "Quản trị viên"
+    }
+  },
+  "market": {
+    "overview": {
+      "title": "Tổng quan thị trường",
+      "subtitle": "Chứng khoán Việt Nam (SSI) và crypto (Binance)"
+    },
+    "sections": {
+      "index": "Chỉ số",
+      "crypto": "Crypto"
+    },
+    "session": {
+      "exchange": "HOSE",
+      "open": "Đang giao dịch",
+      "break": "Nghỉ trưa",
+      "preOpen": "Chờ mở cửa",
+      "closed": "Đóng cửa"
+    },
+    "card": {
+      "updatedAt": "Cập nhật {{time}}",
+      "noData": "Chưa có dữ liệu",
+      "loadFailed": "Không tải được giá"
+    },
+    "detail": {
+      "back": "Thị trường",
+      "notFound": {
+        "title": "Không tìm thấy mã {{ticker}}",
+        "description": "Mã không tồn tại hoặc chưa được hệ thống theo dõi."
+      },
+      "stats": {
+        "open": "Mở cửa",
+        "high": "Cao nhất",
+        "low": "Thấp nhất",
+        "volume": "Khối lượng"
+      },
+      "chart": "Biểu đồ giá",
+      "timeframe": "Khung thời gian",
+      "timeframes": {
+        "1m": "Nến 1 phút",
+        "5m": "Nến 5 phút",
+        "1h": "Nến 1 giờ",
+        "1d": "Nến 1 ngày"
+      },
+      "indicators": "Chỉ báo kỹ thuật",
+      "indicator": {
+        "bb": "Bollinger (20, 2)",
+        "rsi": "RSI (14)",
+        "macd": "MACD (12, 26, 9)"
+      },
+      "indicatorsLogin": "Đăng nhập để xem chỉ báo",
+      "indicatorFailed": "Không tải được chỉ báo: {{name}}",
+      "noCandles": "Chưa có dữ liệu nến cho khung thời gian này.",
+      "notTracked": "Mã này chưa nằm trong danh sách được hệ thống lấy giá định kỳ.",
+      "chartFailed": "Không tải được biểu đồ"
+    }
+  },
+  "symbols": {
+    "title": "Danh sách mã",
+    "searchPlaceholder": "Tìm mã hoặc tên...",
+    "empty": "Không có mã nào phù hợp.",
+    "loadingMore": "Đang hiển thị {{shown}}/{{total}} mã, cuộn xuống để xem thêm",
+    "allShown": "Đã hiển thị tất cả {{total}} mã",
+    "columns": {
+      "ticker": "Mã",
+      "name": "Tên",
+      "exchange": "Sàn",
+      "type": "Loại"
+    },
+    "assetType": {
+      "stock": "Cổ phiếu",
+      "crypto": "Crypto",
+      "index": "Chỉ số"
+    }
+  },
+  "errors": {
+    "generic": "Đã có lỗi xảy ra",
+    "loadFailed": "Không tải được dữ liệu",
+    "network": "Không kết nối được máy chủ, kiểm tra backend đã chạy chưa",
+    "server": "Lỗi máy chủ (HTTP {{status}})",
+    "unknown": "Đã có lỗi không xác định"
+  },
+  "notFound": {
+    "title": "Không tìm thấy trang",
+    "description": "Đường dẫn không tồn tại hoặc đã bị thay đổi.",
+    "backHome": "Về trang chủ"
+  }
+}
