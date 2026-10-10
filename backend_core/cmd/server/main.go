@@ -2,23 +2,41 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/config"
+	httpdelivery "github.com/nguyentrongtuyen3101/backend_core/internal/delivery/http"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/delivery/http/handler"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/delivery/http/middleware"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/delivery/rabbitmq"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/domain"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/infrastructure"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/repository/postgres"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/analytics"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/auth"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/maintenance"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/market"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/processor"
 )
+
+// httpShutdownTimeout: thời gian chờ các request đang xử lý hoàn tất khi tắt service.
+const httpShutdownTimeout = 5 * time.Second
 
 func main() {
 	log.SetOutput(os.Stdout)
 
 	cfg := config.Load()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	pgPool, err := infrastructure.NewPostgresPool(cfg)
 	if err != nil {
@@ -34,22 +52,99 @@ func main() {
 
 	symbolRepo := postgres.NewSymbolRepository(pgPool)
 	priceRepo := postgres.NewPriceRepository(pgPool)
+	candleRepo := postgres.NewCandleRepository(pgPool)
+	principalRepo := postgres.NewPrincipalRepository(pgPool)
 
-	ingestPriceUsecase := processor.NewIngestPriceUsecase(priceRepo, symbolRepo)
-	upsertSymbolUsecase := processor.NewUpsertSymbolUsecase(symbolRepo)
+	// Giá lưu xong được phát realtime cho các kết nối SSE đang xem mã đó
+	priceHub := infrastructure.NewPriceHub()
+	ingestPriceUsecase := processor.NewIngestPriceUsecase(priceRepo, symbolRepo, priceHub)
+	syncSymbolsUsecase := processor.NewSyncSymbolsUsecase(symbolRepo)
+	aggregateCandleUsecase := analytics.NewAggregateCandleUsecase(candleRepo, cfg.CandleStartupLookback)
+	purgeOldDataUsecase := maintenance.NewPurgeOldDataUsecase(postgres.NewRetentionRepository(pgPool), retentionPolicy(cfg.Retention))
+
+	marketHandler := handler.NewMarketHandler(
+		market.NewListSymbolsUsecase(symbolRepo),
+		market.NewGetLatestPriceUsecase(symbolRepo, priceRepo),
+		market.NewGetCandlesUsecase(symbolRepo, candleRepo),
+		analytics.NewCalculateIndicatorUsecase(symbolRepo, candleRepo),
+	)
+	if cfg.App.Env == "production" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	authenticate := middleware.Authenticate(
+		newTokenVerifier(ctx, cfg),
+		auth.NewResolvePrincipalUsecase(principalRepo, cfg.Entra.BootstrapAdminOIDs),
+	)
+	httpServer := &http.Server{
+		Addr:              ":" + cfg.App.Port,
+		Handler:           httpdelivery.NewRouter(marketHandler, handler.NewStreamHandler(priceHub), authenticate),
+		ReadHeaderTimeout: 10 * time.Second,
+		// Không đặt WriteTimeout: kết nối SSE mở lâu dài
+	}
+	// Shutdown chờ mọi kết nối kết thúc mà SSE không tự kết thúc -> đóng hub để các luồng SSE thoát
+	httpServer.RegisterOnShutdown(priceHub.Close)
 
 	priceConsumer := rabbitmq.NewPriceConsumer(rmqConn, ingestPriceUsecase, cfg.RabbitMQ.Queue)
-	symbolConsumer := rabbitmq.NewSymbolConsumer(rmqConn, upsertSymbolUsecase, cfg.RabbitMQ.QueueSymbolSync)
+	symbolConsumer := rabbitmq.NewSymbolConsumer(rmqConn, syncSymbolsUsecase, cfg.RabbitMQ.QueueSymbolSync)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	// Job gộp nến chạy theo lịch, dùng chung ctx: khi shutdown, query đang chạy bị huỷ theo ctx.
+	scheduler := infrastructure.NewCronScheduler()
+	if _, err := scheduler.AddFunc(cfg.CandleCron, func() {
+		n, err := aggregateCandleUsecase.Run(ctx)
+		if err != nil {
+			log.Printf("❌ Lỗi gộp nến: %v", err)
+			return
+		}
+		if n > 0 {
+			log.Printf("🕯️ Đã gộp %d nến", n)
+		}
+	}); err != nil {
+		log.Fatalf("❌ CANDLE_AGGREGATION_CRON=%q không hợp lệ: %v", cfg.CandleCron, err)
+	}
+	log.Printf("📅 Job gộp nến đã lập lịch: %s", cfg.CandleCron)
+
+	// Job dọn dữ liệu giá cũ, mỗi ngày 1 lần
+	if _, err := scheduler.AddFunc(cfg.Retention.Cron, func() {
+		started := time.Now()
+		res, err := purgeOldDataUsecase.Run(ctx)
+		if err != nil {
+			log.Printf("❌ Lỗi dọn dữ liệu cũ (đã xoá %d dòng trước khi lỗi): %v", res.Total(), err)
+			return
+		}
+		log.Printf("🧹 Đã dọn dữ liệu cũ trong %s: %d tick, nến %v", time.Since(started).Round(time.Millisecond), res.Prices, res.Candles)
+	}); err != nil {
+		log.Fatalf("❌ RETENTION_CRON=%q không hợp lệ: %v", cfg.Retention.Cron, err)
+	}
+	p := purgeOldDataUsecase.Policy()
+	log.Printf("📅 Job dọn dữ liệu cũ đã lập lịch: %s (giữ tick %s, nến %v; 0 / không có = giữ mãi)", cfg.Retention.Cron, p.Prices, p.Candles)
+
+	scheduler.Start()
 
 	log.Println("🚀 Backend Core đang chạy, lắng nghe RabbitMQ...")
 
-	// Chạy 2 consumer song song - mỗi consumer block trong goroutine riêng,
-	// dùng chung 1 ctx nên cả 2 cùng dừng khi có tín hiệu shutdown.
+	// Chạy 2 consumer + HTTP server song song - mỗi cái block trong goroutine riêng,
+	// dùng chung 1 ctx nên cùng dừng khi có tín hiệu shutdown.
 	var wg sync.WaitGroup
-	wg.Add(2)
+	wg.Add(3)
+
+	go func() {
+		defer wg.Done()
+		go func() {
+			<-ctx.Done()
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), httpShutdownTimeout)
+			defer cancel()
+			if err := httpServer.Shutdown(shutdownCtx); err != nil {
+				log.Printf("⚠️ HTTP server tắt không gọn: %v", err)
+			}
+		}()
+
+		log.Printf("🌐 HTTP API lắng nghe tại :%s", cfg.App.Port)
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			// Không mở được cổng (vd đã bị chiếm) -> dừng cả service thay vì chạy thiếu API
+			log.Printf("❌ HTTP server lỗi: %v", err)
+			stop()
+		}
+	}()
 
 	go func() {
 		defer wg.Done()
@@ -66,5 +161,38 @@ func main() {
 	}()
 
 	wg.Wait()
+
+	// Chờ lượt gộp nến đang chạy (nếu có) kết thúc trước khi đóng pool Postgres
+	<-scheduler.Stop().Done()
 	log.Println("✅ Backend Core đã dừng thành công")
+}
+
+// newTokenVerifier trả về nil (chỉ dùng được API công khai) khi chưa cấu hình Entra ở môi trường dev.
+// Production bắt buộc phải có, không thì toàn bộ API cần đăng nhập sẽ không dùng được.
+func newTokenVerifier(ctx context.Context, cfg *config.Config) middleware.TokenVerifier {
+	if cfg.Entra.IssuerURI == "" || cfg.Entra.Audience == "" {
+		if cfg.App.Env == "production" {
+			log.Fatal("❌ Thiếu ENTRA_ISSUER_URI hoặc ENTRA_AUDIENCE")
+		}
+		log.Println("⚠️  Chưa cấu hình ENTRA_ISSUER_URI/ENTRA_AUDIENCE: chỉ dùng được API công khai (Guest)")
+		return nil
+	}
+
+	verifier, err := infrastructure.NewEntraTokenVerifier(ctx, cfg.Entra)
+	if err != nil {
+		log.Fatalf("❌ Không khởi tạo được xác thực Entra: %v", err)
+	}
+	return verifier
+}
+
+// retentionPolicy đổi số ngày trong config sang chính sách dọn dữ liệu.
+func retentionPolicy(rc config.RetentionConfig) maintenance.RetentionPolicy {
+	days := func(n int32) time.Duration { return time.Duration(n) * 24 * time.Hour }
+	return maintenance.RetentionPolicy{
+		Prices: days(rc.PricesDays),
+		Candles: map[string]time.Duration{
+			domain.Timeframe1m.Name: days(rc.Candles1mDays),
+			domain.Timeframe5m.Name: days(rc.Candles5mDays),
+		},
+	}
 }

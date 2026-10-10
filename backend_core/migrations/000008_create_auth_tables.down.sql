@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS principal_roles;
+DROP TABLE IF EXISTS principals;
+DROP TABLE IF EXISTS roles;

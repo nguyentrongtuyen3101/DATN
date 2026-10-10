@@ -10,6 +10,7 @@ const (
 	CodeInvalid      Code = "INVALID_INPUT"
 	CodeConflict     Code = "CONFLICT"
 	CodeUnauthorized Code = "UNAUTHORIZED"
+	CodeForbidden    Code = "FORBIDDEN"
 	CodeInternal     Code = "INTERNAL_ERROR"
 )
 
@@ -58,6 +59,11 @@ func Conflict(message string, err error) *AppError {
 
 func Unauthorized(message string, err error) *AppError {
 	return &AppError{Code: CodeUnauthorized, Message: message, Err: err}
+}
+
+// Forbidden: đã đăng nhập nhưng không có role được phép.
+func Forbidden(message string) *AppError {
+	return &AppError{Code: CodeForbidden, Message: message}
 }
 
 func Internal(message string, err error) *AppError {

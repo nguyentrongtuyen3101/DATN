@@ -1,0 +1,100 @@
+package infrastructure
+
+import (
+	"sync"
+
+	"github.com/nguyentrongtuyen3101/backend_core/internal/domain"
+)
+
+// subscriberBuffer: số tick xếp hàng tối đa cho 1 client. Client chậm (mạng yếu) đầy hàng đợi thì tick
+// mới của nó bị bỏ - tick sau mang giá mới hơn nên không mất gì quan trọng, và không làm nghẽn việc
+// nhận / lưu giá của cả hệ thống.
+const subscriberBuffer = 64
+
+type subscriber struct {
+	ch      chan domain.PriceTick
+	tickers []string
+}
+
+// PriceHub phát giá realtime trong bộ nhớ: price consumer Publish, mỗi kết nối SSE Subscribe các mã đang xem.
+// Chỉ phục vụ client nối vào chính instance này (đủ cho 1 instance backend; chạy nhiều instance thì cần
+// phát qua RabbitMQ / Redis pub-sub).
+type PriceHub struct {
+	mu     sync.RWMutex
+	subs   map[string]map[*subscriber]struct{} // ticker -> các client đang nghe
+	closed bool
+}
+
+func NewPriceHub() *PriceHub {
+	return &PriceHub{subs: make(map[string]map[*subscriber]struct{})}
+}
+
+// Subscribe nhận tick của các mã; gọi hàm trả về để huỷ. Kênh bị đóng khi huỷ hoặc khi hub đóng.
+func (h *PriceHub) Subscribe(tickers []string) (<-chan domain.PriceTick, func()) {
+	s := &subscriber{ch: make(chan domain.PriceTick, subscriberBuffer), tickers: tickers}
+
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		close(s.ch)
+		return s.ch, func() {}
+	}
+	for _, t := range tickers {
+		if h.subs[t] == nil {
+			h.subs[t] = make(map[*subscriber]struct{})
+		}
+		h.subs[t][s] = struct{}{}
+	}
+	h.mu.Unlock()
+
+	var once sync.Once
+	return s.ch, func() { once.Do(func() { h.remove(s) }) }
+}
+
+func (h *PriceHub) remove(s *subscriber) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return // Close đã đóng kênh
+	}
+	for _, t := range s.tickers {
+		delete(h.subs[t], s)
+		if len(h.subs[t]) == 0 {
+			delete(h.subs, t)
+		}
+	}
+	close(s.ch)
+}
+
+// Publish implement domain.PriceBroadcaster - không bao giờ chặn người gọi.
+func (h *PriceHub) Publish(tick domain.PriceTick) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for s := range h.subs[tick.Ticker] {
+		select {
+		case s.ch <- tick:
+		default: // client chậm, bỏ tick này
+		}
+	}
+}
+
+// Close đóng mọi kênh để các kết nối SSE kết thúc - gọi khi tắt server, nếu không http.Server.Shutdown
+// phải chờ hết timeout vì kết nối SSE không bao giờ tự đóng.
+func (h *PriceHub) Close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return
+	}
+	h.closed = true
+	closed := make(map[*subscriber]struct{})
+	for _, set := range h.subs {
+		for s := range set {
+			if _, done := closed[s]; !done {
+				close(s.ch)
+				closed[s] = struct{}{}
+			}
+		}
+	}
+	h.subs = nil
+}

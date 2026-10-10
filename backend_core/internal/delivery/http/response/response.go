@@ -30,6 +30,7 @@ var codeToStatus = map[apperror.Code]int{
 	apperror.CodeInvalid:      http.StatusBadRequest,
 	apperror.CodeConflict:     http.StatusConflict,
 	apperror.CodeUnauthorized: http.StatusUnauthorized,
+	apperror.CodeForbidden:    http.StatusForbidden,
 	apperror.CodeInternal:     http.StatusInternalServerError,
 }
 

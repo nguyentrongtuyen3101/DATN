@@ -3,11 +3,13 @@ package rabbitmq
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"time"
 
 	"github.com/nguyentrongtuyen3101/backend_core/internal/infrastructure"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/processor"
+	"github.com/nguyentrongtuyen3101/backend_core/pkg/apperror"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -60,17 +62,28 @@ func (c *PriceConsumer) handleDelivery(ctx context.Context, d amqp.Delivery) {
 	input := processor.IngestPriceInput{
 		Symbol:     dto.Symbol,
 		Price:      dto.Price,
+		Open:       dto.Open,
+		High:       dto.High,
+		Low:        dto.Low,
 		Volume:     dto.Volume,
 		Source:     dto.Source,
 		RecordedAt: recordedAt,
 	}
 
 	if err := c.usecase.Handle(ctx, input); err != nil {
-		log.Printf("⚠️ Lỗi xử lý tick %s: %v", dto.Symbol, err)
-		d.Nack(false, false)
+		// Lỗi hạ tầng (DB chập chờn) có thể tự hết -> requeue đúng 1 lần.
+		// Lỗi dữ liệu (symbol chưa đăng ký, giá sai) thử lại vô ích -> Nack thẳng, RabbitMQ chuyển vào DLQ.
+		requeue := isTransient(err) && !d.Redelivered
+		log.Printf("⚠️ Lỗi xử lý tick %s (requeue=%t): %v", dto.Symbol, requeue, err)
+		d.Nack(false, requeue)
 		return
 	}
 
 	d.Ack(false)
 	log.Printf("✅ Đã lưu tick %s: %.2f", dto.Symbol, dto.Price)
+}
+
+func isTransient(err error) bool {
+	var appErr *apperror.AppError
+	return errors.As(err, &appErr) && appErr.Code == apperror.CodeInternal
 }

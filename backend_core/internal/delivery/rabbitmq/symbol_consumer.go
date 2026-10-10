@@ -13,11 +13,11 @@ import (
 
 type SymbolConsumer struct {
 	conn    *infrastructure.RabbitMQConn
-	usecase *processor.UpsertSymbolUsecase
+	usecase *processor.SyncSymbolsUsecase
 	queue   string
 }
 
-func NewSymbolConsumer(conn *infrastructure.RabbitMQConn, uc *processor.UpsertSymbolUsecase, queue string) *SymbolConsumer {
+func NewSymbolConsumer(conn *infrastructure.RabbitMQConn, uc *processor.SyncSymbolsUsecase, queue string) *SymbolConsumer {
 	return &SymbolConsumer{conn: conn, usecase: uc, queue: queue}
 }
 
@@ -53,22 +53,30 @@ func (c *SymbolConsumer) handleDelivery(ctx context.Context, d amqp.Delivery) {
 		return
 	}
 
-	successCount := 0
-	for _, item := range dto.Symbols {
-		input := processor.UpsertSymbolInput{
-			Ticker:    item.Ticker,
-			Name:      item.Name,
-			AssetType: item.AssetType,
-			Exchange:  item.Exchange,
+	items := make([]processor.SymbolItem, len(dto.Symbols))
+	for i, s := range dto.Symbols {
+		items[i] = processor.SymbolItem{
+			Ticker: s.Ticker, Name: s.Name, AssetType: s.AssetType, Exchange: s.Exchange, Tracked: s.Tracked,
+			VolumeRank: s.Rank,
 		}
-
-		if err := c.usecase.Handle(ctx, input); err != nil {
-			log.Printf("⚠️ Lỗi upsert symbol %s: %v", item.Ticker, err)
-			continue // 1 symbol lỗi không nên làm rớt cả batch
-		}
-		successCount++
 	}
 
-	log.Printf("✅ Đã đồng bộ %d/%d symbol (nguồn: %s)", successCount, len(dto.Symbols), dto.Source)
+	result, err := c.usecase.Handle(ctx, processor.SyncSymbolsInput{
+		Source:    dto.Source,
+		Complete:  dto.Complete,
+		AssetType: dto.AssetType,
+		Items:     items,
+	})
+	if err != nil {
+		// Cả lô chạy trong 1 transaction nên lỗi là không ghi gì -> không được ack (trước đây ack bừa làm mất
+		// cả danh sách khi DB lỗi). Lỗi DB requeue 1 lần, lỗi dữ liệu / lỗi lặp lại thì vào DLQ để xem xét.
+		requeue := isTransient(err) && !d.Redelivered
+		log.Printf("⚠️ Lỗi đồng bộ %d symbol %s/%s (requeue=%t): %v", len(items), dto.Source, dto.AssetType, requeue, err)
+		d.Nack(false, requeue)
+		return
+	}
+
+	log.Printf("✅ Đã đồng bộ %d symbol %s/%s (đầy đủ: %t) - ngừng theo dõi %d mã",
+		result.Upserted, dto.Source, dto.AssetType, dto.Complete, result.Deactivated)
 	d.Ack(false)
 }

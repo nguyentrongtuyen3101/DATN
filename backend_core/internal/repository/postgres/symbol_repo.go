@@ -19,16 +19,16 @@ func NewSymbolRepository(pool *pgxpool.Pool) domain.SymbolRepository {
 
 func (r *symbolRepository) FindByTicker(ctx context.Context, ticker string) (*domain.Symbol, error) {
 	query := `
-		SELECT id, ticker, name, asset_type, exchange, is_active
+		SELECT id, ticker, name, asset_type, COALESCE(exchange, ''), is_active, is_tracked, volume_rank
 		FROM symbols
 		WHERE ticker = $1`
 
 	var s domain.Symbol
 	err := r.pool.QueryRow(ctx, query, ticker).Scan(
-		&s.ID, &s.Ticker, &s.Name, &s.AssetType, &s.Exchange, &s.IsActive,
+		&s.ID, &s.Ticker, &s.Name, &s.AssetType, &s.Exchange, &s.IsActive, &s.IsTracked, &s.VolumeRank,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("symbol %s không tồn tại: %w", ticker, err)
+		return nil, fmt.Errorf("symbol %s không tồn tại: %w", ticker, domain.ErrNotFound)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("lỗi query symbol %s: %w", ticker, err)
@@ -39,9 +39,10 @@ func (r *symbolRepository) FindByTicker(ctx context.Context, ticker string) (*do
 
 func (r *symbolRepository) FindAllActive(ctx context.Context) ([]domain.Symbol, error) {
 	query := `
-		SELECT id, ticker, name, asset_type, exchange, is_active
+		SELECT id, ticker, name, asset_type, COALESCE(exchange, ''), is_active, is_tracked, volume_rank
 		FROM symbols
-		WHERE is_active = true`
+		WHERE is_active = true
+		ORDER BY volume_rank NULLS LAST, ticker`
 
 	rows, err := r.pool.Query(ctx, query)
 	if err != nil {
@@ -52,7 +53,7 @@ func (r *symbolRepository) FindAllActive(ctx context.Context) ([]domain.Symbol, 
 	var symbols []domain.Symbol
 	for rows.Next() {
 		var s domain.Symbol
-		if err := rows.Scan(&s.ID, &s.Ticker, &s.Name, &s.AssetType, &s.Exchange, &s.IsActive); err != nil {
+		if err := rows.Scan(&s.ID, &s.Ticker, &s.Name, &s.AssetType, &s.Exchange, &s.IsActive, &s.IsTracked, &s.VolumeRank); err != nil {
 			return nil, fmt.Errorf("lỗi scan symbol: %w", err)
 		}
 		symbols = append(symbols, s)
@@ -63,10 +64,10 @@ func (r *symbolRepository) FindAllActive(ctx context.Context) ([]domain.Symbol, 
 
 func (r *symbolRepository) Create(ctx context.Context, s *domain.Symbol) error {
 	query := `
-		INSERT INTO symbols (id, ticker, name, asset_type, exchange, is_active)
-		VALUES ($1, $2, $3, $4, $5, $6)`
+		INSERT INTO symbols (id, ticker, name, asset_type, exchange, is_active, is_tracked, volume_rank)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
 
-	_, err := r.pool.Exec(ctx, query, s.ID, s.Ticker, s.Name, s.AssetType, s.Exchange, s.IsActive)
+	_, err := r.pool.Exec(ctx, query, s.ID, s.Ticker, s.Name, s.AssetType, s.Exchange, s.IsActive, s.IsTracked, s.VolumeRank)
 	if err != nil {
 		return fmt.Errorf("lỗi insert symbol %s: %w", s.Ticker, err)
 	}
@@ -74,20 +75,71 @@ func (r *symbolRepository) Create(ctx context.Context, s *domain.Symbol) error {
 	return nil
 }
 
-func (r *symbolRepository) Upsert(ctx context.Context, s *domain.Symbol) error {
-	query := `
-		INSERT INTO symbols (id, ticker, name, asset_type, exchange, is_active)
-		VALUES ($1, $2, $3, $4, $5, $6)
+func (r *symbolRepository) CountActive(ctx context.Context, assetType string) (int64, error) {
+	var n int64
+	err := r.pool.QueryRow(ctx,
+		`SELECT count(*) FROM symbols WHERE asset_type = $1 AND is_active`, assetType,
+	).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("lỗi đếm symbol %s đang hoạt động: %w", assetType, err)
+	}
+	return n, nil
+}
+
+func (r *symbolRepository) SyncBatch(ctx context.Context, symbols []domain.Symbol, deactivateAssetType string) (domain.SymbolSyncResult, error) {
+	var result domain.SymbolSyncResult
+
+	tickers := make([]string, len(symbols))
+	names := make([]string, len(symbols))
+	assetTypes := make([]string, len(symbols))
+	exchanges := make([]string, len(symbols))
+	tracked := make([]bool, len(symbols))
+	ranks := make([]*int32, len(symbols)) // nil -> NULL trong mảng
+	for i, s := range symbols {
+		tickers[i], names[i], assetTypes[i], exchanges[i], tracked[i] = s.Ticker, s.Name, s.AssetType, s.Exchange, s.IsTracked
+		ranks[i] = s.VolumeRank
+	}
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return result, fmt.Errorf("lỗi mở transaction đồng bộ symbol: %w", err)
+	}
+	defer tx.Rollback(ctx) // không làm gì nếu đã Commit
+
+	// 1 câu cho cả lô (unnest các mảng thành bảng) thay vì 2 câu / mã.
+	// Mã đã có: giữ nguyên id (prices / candles đang tham chiếu), cập nhật thông tin và bật lại.
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO symbols (id, ticker, name, asset_type, exchange, is_active, is_tracked, volume_rank)
+		SELECT gen_random_uuid()::text, t.ticker, t.name, t.asset_type, NULLIF(t.exchange, ''), true, t.tracked, t.rank
+		FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::bool[], $6::int[])
+			AS t(ticker, name, asset_type, exchange, tracked, rank)
 		ON CONFLICT (ticker) DO UPDATE SET
 			name = EXCLUDED.name,
 			asset_type = EXCLUDED.asset_type,
 			exchange = EXCLUDED.exchange,
-			is_active = EXCLUDED.is_active`
-
-	_, err := r.pool.Exec(ctx, query, s.ID, s.Ticker, s.Name, s.AssetType, s.Exchange, s.IsActive)
+			is_active = true,
+			is_tracked = EXCLUDED.is_tracked,
+			-- Lô không kèm hạng (nguồn lỗi lấy khối lượng) -> giữ hạng cũ
+			volume_rank = COALESCE(EXCLUDED.volume_rank, symbols.volume_rank)`,
+		tickers, names, assetTypes, exchanges, tracked, ranks)
 	if err != nil {
-		return fmt.Errorf("lỗi upsert symbol %s: %w", s.Ticker, err)
+		return result, fmt.Errorf("lỗi upsert lô %d symbol: %w", len(symbols), err)
+	}
+	result.Upserted = tag.RowsAffected()
+
+	if deactivateAssetType != "" {
+		tag, err = tx.Exec(ctx, `
+			UPDATE symbols SET is_active = false, is_tracked = false, volume_rank = NULL
+			WHERE asset_type = $1 AND is_active AND NOT (ticker = ANY($2::text[]))`,
+			deactivateAssetType, tickers)
+		if err != nil {
+			return result, fmt.Errorf("lỗi đánh dấu ngừng symbol %s: %w", deactivateAssetType, err)
+		}
+		result.Deactivated = tag.RowsAffected()
 	}
 
-	return nil
+	if err := tx.Commit(ctx); err != nil {
+		return result, fmt.Errorf("lỗi commit đồng bộ symbol: %w", err)
+	}
+	return result, nil
 }

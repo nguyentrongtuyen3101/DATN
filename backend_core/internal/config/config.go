@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -28,15 +30,20 @@ type DBConfig struct {
 type RabbitMQConfig struct {
 	URL             string
 	Exchange        string // exchange cho luồng giá (raw-prices)
+	ExchangeType    string // kiểu exchange cho 2 luồng giá/symbol (fanout) - phải khớp Data_Collector
 	Queue           string // queue Backend Core consume giá (data-processor-queue)
 	ExchangeSymbols string // exchange cho luồng đồng bộ symbol (symbol-updates)
 	QueueSymbolSync string // queue Backend Core consume symbol (symbol-sync-queue)
+	DLX             string // dead letter exchange - message bị Nack không requeue sẽ vào <queue>.dlq
 	PrefetchCount   int
 }
 
 type EntraConfig struct {
-	IssuerURI string
-	Audience  string
+	IssuerURI string // vd https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0
+	Audience  string // Client ID của app registration
+	JWKSURI   string // tuỳ chọn, để trống = tự tìm qua OpenID discovery của IssuerURI
+	// Các oid được tự cấp role admin khi đăng nhập, để có admin đầu tiên mà không phải sửa DB tay
+	BootstrapAdminOIDs []string
 }
 
 type Config struct {
@@ -45,6 +52,17 @@ type Config struct {
 	RabbitMQ   RabbitMQConfig
 	Entra      EntraConfig
 	CandleCron string
+	// Lượt gộp nến đầu tiên sau khi khởi động quét lại tick ghi trong khoảng này
+	CandleStartupLookback time.Duration
+	Retention             RetentionConfig
+}
+
+// RetentionConfig: số ngày giữ dữ liệu giá, 0 = giữ mãi. Nến 1h / 1d luôn giữ mãi (ít dòng).
+type RetentionConfig struct {
+	Cron          string
+	PricesDays    int32
+	Candles1mDays int32
+	Candles5mDays int32
 }
 
 func Load() *Config {
@@ -71,16 +89,27 @@ func Load() *Config {
 		RabbitMQ: RabbitMQConfig{
 			URL:             getEnv("RABBITMQ_URL", ""),
 			Exchange:        getEnv("RABBITMQ_EXCHANGE", "raw-prices"),
+			ExchangeType:    getEnv("RABBITMQ_EXCHANGE_TYPE", "fanout"),
 			Queue:           getEnv("RABBITMQ_QUEUE", "data-processor-queue"),
 			ExchangeSymbols: getEnv("RABBITMQ_EXCHANGE_SYMBOLS", "symbol-updates"),
 			QueueSymbolSync: getEnv("RABBITMQ_QUEUE_SYMBOL_SYNC", "symbol-sync-queue"),
+			DLX:             getEnv("RABBITMQ_DLX", "dlx"),
 			PrefetchCount:   int(getEnvInt32("RABBITMQ_PREFETCH_COUNT", 10)),
 		},
 		Entra: EntraConfig{
-			IssuerURI: getEnv("ENTRA_ISSUER_URI", ""),
-			Audience:  getEnv("ENTRA_AUDIENCE", ""),
+			IssuerURI:          getEnv("ENTRA_ISSUER_URI", ""),
+			Audience:           getEnv("ENTRA_AUDIENCE", ""),
+			JWKSURI:            getEnv("ENTRA_JWKS_URI", ""),
+			BootstrapAdminOIDs: getEnvList("BOOTSTRAP_ADMIN_OIDS"),
 		},
-		CandleCron: getEnv("CANDLE_AGGREGATION_CRON", "*/30 * * * * *"),
+		CandleCron:            getEnv("CANDLE_AGGREGATION_CRON", "*/30 * * * * *"),
+		CandleStartupLookback: getEnvDuration("CANDLE_STARTUP_LOOKBACK", 24*time.Hour),
+		Retention: RetentionConfig{
+			Cron:          getEnv("RETENTION_CRON", "0 0 3 * * *"),
+			PricesDays:    getEnvInt32("RETENTION_PRICES_DAYS", 30),
+			Candles1mDays: getEnvInt32("RETENTION_CANDLES_1M_DAYS", 90),
+			Candles5mDays: getEnvInt32("RETENTION_CANDLES_5M_DAYS", 365),
+		},
 	}
 
 	log.Println("✅ Config loaded successfully")
@@ -112,4 +141,28 @@ func getEnvInt32(key string, fallback int32) int32 {
 		return fallback
 	}
 	return result
+}
+
+func getEnvDuration(key string, fallback time.Duration) time.Duration {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		log.Printf("⚠️  %s=%q không hợp lệ (vd đúng: 24h, 90m), dùng mặc định %s", key, v, fallback)
+		return fallback
+	}
+	return d
+}
+
+// getEnvList đọc danh sách cách nhau bằng dấu phẩy, bỏ phần tử rỗng.
+func getEnvList(key string) []string {
+	var list []string
+	for _, item := range strings.Split(os.Getenv(key), ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			list = append(list, item)
+		}
+	}
+	return list
 }
