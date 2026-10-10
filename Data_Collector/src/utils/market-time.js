@@ -47,6 +47,11 @@ const getCurrentTime = () => moment().format("HH:mm");
 
 const getCurrentDate = () => moment().format("YYYY-MM-DD");
 
+/**
+ * Ngày hôm nay theo giờ VN, format dd/MM/yyyy (format SSI yêu cầu cho fromDate/toDate)
+ */
+const getTodayString = () => moment().format("DD/MM/YYYY");
+
 const getCurrentSession = () => {
   if (!isTradingTime()) return null;
   return getCurrentTime() <= config.trading.morningEnd ? "morning" : "afternoon";
@@ -58,6 +63,7 @@ module.exports = {
   shouldRunJob,
   getCurrentTime,
   getCurrentDate,
+  getTodayString,
   getCurrentSession,
   isMarketOpen: isTradingTime,
 };

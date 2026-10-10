@@ -26,8 +26,24 @@ const logger = winston.createLogger({
   ]
 });
 
-// Helper methods
-logger.success = (message) => logger.info(`✅ ${message}`);
-logger.warn = (message) => logger.log({ level: "warn", message: `⚠️ ${message}` });
+// Winston bỏ qua tham số string thứ 2 trở đi khi message không có %s,
+// nên logger.error("Lỗi:", err.message) sẽ mất err.message -> tự ghép tất cả tham số thành 1 message.
+const formatArg = (arg) => {
+  if (arg instanceof Error) return arg.stack || arg.message;
+  if (arg !== null && typeof arg === "object") {
+    try {
+      return JSON.stringify(arg);
+    } catch {
+      return String(arg);
+    }
+  }
+  return String(arg);
+};
+
+["error", "warn", "info", "debug"].forEach((level) => {
+  logger[level] = (...args) => logger.log({ level, message: args.map(formatArg).join(" ") });
+});
+
+logger.success = (...args) => logger.info(...args);
 
 module.exports = logger;

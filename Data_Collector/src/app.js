@@ -36,18 +36,9 @@ app.use("/api/v1", (req, res, next) => {
 app.use(notFoundHandler);     // 404 handler
 app.use(errorHandler);        // Global error handler
 
-// ======================
-// GRACEFUL SHUTDOWN
-// ======================
-process.on("SIGTERM", () => {
-  logger.info("📴 Received SIGTERM. Shutting down gracefully...");
-  process.exit(0);
-});
-
-process.on("SIGINT", () => {
-  logger.info("📴 Received SIGINT. Shutting down gracefully...");
-  process.exit(0);
-});
+// Graceful shutdown được xử lý trong server.js (dừng Binance WS, đóng HTTP + RabbitMQ).
+// KHÔNG gắn process.on("SIGTERM") ở đây: handler này đăng ký trước nên sẽ exit ngay,
+// cắt ngang gracefulShutdown.
 
 logger.info(`🚀 ${config.app.name} App initialized successfully`);
 module.exports = app;

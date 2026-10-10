@@ -4,10 +4,9 @@ const logger = require("./utils/logger");
 const { connectRabbitMQ } = require("./publishers/rabbitmq.publisher");
 const { startStockPriceJob } = require("./jobs/stock-price.job");
 const { startMarketIndexJob } = require("./jobs/market-index.job");
-const { startSymbolListJob, runSymbolListJob } = require("./jobs/symbol-list.job");
+const { startSymbolListJob, runSymbolListJobWithRetry } = require("./jobs/symbol-list.job");
+const { startCryptoListJob, runCryptoListJobWithRetry } = require("./jobs/crypto-list.job");
 const binanceCollector = require("./collectors/binance.collector");
-const symbolPublisher = require("./publishers/symbol.publisher");
-const binanceApiConfig = require("./config/binance-api");
 
 /**
  * Khởi động Server
@@ -18,29 +17,20 @@ const startServer = async () => {
     logger.info("🔌 Đang kết nối RabbitMQ...");
     await connectRabbitMQ();
 
-    logger.info("📋 Đang fetch danh sách symbol lần đầu...");
-    await runSymbolListJob();
+    // 1b. Danh mục crypto từ Binance + watchlist top coin theo khối lượng 24h. Job đăng ký danh mục với
+    // backend xong mới mở luồng giá real-time (tránh tick của mã chưa đăng ký); lỗi thì tự thử lại nền.
+    await runCryptoListJobWithRetry();
 
-    // 1b. Đồng bộ danh sách symbol crypto (chỉ 1 lần lúc khởi động,
-    // vì danh sách coin theo dõi ít khi đổi, khác với stock cần cron riêng)
-    logger.info("🪙 Đang đồng bộ danh sách symbol crypto...");
-    const cryptoSymbols = binanceApiConfig.symbols.map((s) => ({
-      ticker: s.toUpperCase(),
-      name: s.toUpperCase(),
-      assetType: "crypto",
-      exchange: "binance",
-    }));
-    await symbolPublisher.publishSymbolList(cryptoSymbols, "binance");
+    // 1c. Danh mục chỉ số + cổ phiếu từ SSI (lỗi thì tự thử lại nền, không chặn khởi động)
+    logger.info("📋 Đang fetch danh sách symbol lần đầu...");
+    await runSymbolListJobWithRetry();
 
     // 2. Khởi động các Cron Jobs (stock, chạy theo lịch)
     logger.info("📅 Đang khởi động Cron Jobs...");
     startStockPriceJob();
     startMarketIndexJob();
     startSymbolListJob();
-
-    // 2b. Khởi động Binance Collector (crypto, kết nối liên tục - chạy 1 lần, không phải cron)
-    logger.info("🪙 Đang khởi động Binance WebSocket Collector...");
-    binanceCollector.start();
+    startCryptoListJob();
 
     // 3. Khởi động Express Server
     const server = app.listen(config.app.port, () => {

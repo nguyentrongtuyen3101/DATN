@@ -5,6 +5,7 @@ const { shouldRunJob } = require("../utils/market-time");
 const retry = require("../utils/retry");
 const pricePublisher = require("../publishers/price.publisher");
 const priceValidator = require("../validators/price.validator");
+const symbolStore = require("../utils/symbol-store");
 
 /**
  * CAFEF Collector - Fallback khi SSI down
@@ -17,8 +18,8 @@ class CafefCollector {
     });
   }
 
-  async fetchPrices(symbols = config.defaultSymbols) {
-    if (!shouldRunJob()) {
+  async fetchPrices(symbols = symbolStore.getSymbols()) {
+    if (!await shouldRunJob()) {
       logger.info("⏸️ Ngoài giờ giao dịch, bỏ qua CAFEF collector");
       return;
     }

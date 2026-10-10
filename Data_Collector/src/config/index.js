@@ -19,6 +19,12 @@ const config = {
     maxReconnectAttempts: parseInt(process.env.RABBITMQ_MAX_RECONNECT_ATTEMPTS) || 10,
     exchangeSymbols: process.env.RABBITMQ_EXCHANGE_SYMBOLS,
     queueSymbolSync: process.env.RABBITMQ_QUEUE_SYMBOL_SYNC,
+    // Dead letter exchange - phải khớp RABBITMQ_DLX của backend_core
+    dlx: process.env.RABBITMQ_DLX || "dlx",
+    // Queue ML chưa có service đọc -> giới hạn để không phình vô hạn: message quá TTL hoặc vượt số lượng
+    // tối đa thì RabbitMQ bỏ message cũ nhất. Không áp dụng cho queue backend (không được mất giá).
+    mlQueueTtlMs: parseInt(process.env.RABBITMQ_ML_QUEUE_TTL_MS) || 24 * 60 * 60 * 1000,
+    mlQueueMaxLength: parseInt(process.env.RABBITMQ_ML_QUEUE_MAX_LENGTH) || 100000,
   },
 
   ssi: {
@@ -27,6 +33,8 @@ const config = {
     consumerId: process.env.SSI_CONSUMER_ID,
     consumerSecret: process.env.SSI_CONSUMER_SECRET,
     timeout: parseInt(process.env.SSI_TIMEOUT_MS) || 8000,
+    // Mã index (vd VN30) dùng làm watchlist giá cổ phiếu. Để trống = poll toàn bộ ~1800 mã (rất chậm vì rate limit)
+    watchlistIndex: (process.env.WATCHLIST_INDEX || "").trim(),
   },
 
   cafef: {
@@ -38,6 +46,7 @@ const config = {
     stockPrice: process.env.CRON_STOCK_PRICE,
     marketIndex: process.env.CRON_MARKET_INDEX,
     symbolList: process.env.CRON_SYMBOL_LIST,
+    cryptoList: process.env.CRON_CRYPTO_LIST,
   },
 
   trading: {
@@ -60,14 +69,6 @@ const config = {
   rateLimit: {
     minInterval: parseInt(process.env.RATE_LIMIT_MIN_INTERVAL_MS) || 500,
   },
-
-  defaultSymbols: process.env.DEFAULT_SYMBOLS 
-    ? process.env.DEFAULT_SYMBOLS.split(",").map(s => s.trim()) 
-    : [],
-  
-  defaultIndexSymbols: process.env.DEFAULT_INDEX_SYMBOLS 
-    ? process.env.DEFAULT_INDEX_SYMBOLS.split(",").map(s => s.trim()) 
-    : [],
 };
 
 logger.info("✅ Configuration loaded successfully");

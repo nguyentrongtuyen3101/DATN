@@ -1,32 +1,38 @@
 /**
  * Binance Transformer - Chuẩn hóa dữ liệu từ Binance WebSocket
- * Giữ đồng nhất shape với ssi.transformer.js để validator/publisher dùng chung
+ * Giữ đồng nhất shape với ssi.collector để validator/publisher dùng chung
  */
-const transformBinanceTrade = (raw) => {
-  if (!raw || !raw.s || !raw.p) {
-    throw new Error("Dữ liệu Binance không hợp lệ");
+
+/**
+ * Stream kline_1m: Binance đẩy bản cập nhật của nến 1 phút đang chạy khoảng mỗi 2 giây.
+ * OHLC và volume (k.v) là số LŨY KẾ của cả nến, không phải của riêng lần cập nhật,
+ * nên recorded_at = thời điểm mở nến (k.t, tròn phút): backend upsert cùng 1 dòng tới khi nến đóng (k.x).
+ */
+const transformBinanceKline = (raw) => {
+  const k = raw?.k;
+  if (!k || !k.s || !k.c) {
+    throw new Error("Dữ liệu Binance kline không hợp lệ");
   }
 
-  const price = parseFloat(raw.p || 0);
-  const volume = parseFloat(raw.q || 0);
+  const openTime = new Date(k.t).toISOString();
+  const close = parseFloat(k.c);
 
   const transformed = {
-    symbol: raw.s.toUpperCase(),           // 'BTCUSDT'
-    price: price,
-    open: price,                            // 1 tick = 1 điểm dữ liệu, open=high=low=close
-    high: price,
-    low: price,
-    close: price,
-    volume: volume,
-    change: 0,                              // không tính được trên 1 tick, để Analytics xử lý sau
-    changePercent: 0,
+    symbol: k.s.toUpperCase(),             // 'BTCUSDT'
+    price: close,
+    open: parseFloat(k.o),
+    high: parseFloat(k.h),
+    low: parseFloat(k.l),
+    close: close,
+    volume: parseFloat(k.v || 0),           // khối lượng theo đồng base (BTC, ETH...)
     source: "binance",
-    timestamp: new Date(raw.T).toISOString(),
-    recorded_at: new Date(raw.T).toISOString(),
+    timestamp: openTime,
+    recorded_at: openTime,
     session: null,                          // crypto giao dịch 24/7, không có khái niệm phiên như stock
     metadata: {
-      tradeId: raw.t || null,
-      isBuyerMaker: raw.m ?? null,
+      isClosed: k.x === true,
+      trades: k.n ?? null,
+      quoteVolume: parseFloat(k.q || 0),    // khối lượng theo USDT
     }
   };
 
@@ -36,4 +42,4 @@ const transformBinanceTrade = (raw) => {
   return transformed;
 };
 
-module.exports = { transformBinanceTrade };
+module.exports = { transformBinanceKline };

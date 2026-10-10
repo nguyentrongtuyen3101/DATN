@@ -3,6 +3,7 @@ const router = express.Router();
 const logger = require("../utils/logger");
 const config = require("../config");
 const { isTradingTime, isTradingDay, getCurrentTime } = require("../utils/market-time");
+const { isConnected } = require("../publishers/rabbitmq.publisher");
 
 /**
  * Health Check Route
@@ -27,7 +28,7 @@ router.get("/", async (req, res) => {
       timezone: config.trading.timezone
     },
     rabbitmq: {
-      connected: !!require("../publishers/rabbitmq.publisher").channel, // check channel
+      connected: isConnected(),
       exchange: config.rabbitmq.exchangePrices
     }
   };
@@ -47,9 +48,7 @@ router.get("/live", (req, res) => {
  * Readiness Probe (dùng cho Kubernetes)
  */
 router.get("/ready", (req, res) => {
-  const rabbitmqConnected = !!require("../publishers/rabbitmq.publisher").channel;
-  
-  if (rabbitmqConnected) {
+  if (isConnected()) {
     res.status(200).json({ status: "ready" });
   } else {
     res.status(503).json({ status: "not ready", reason: "RabbitMQ not connected" });

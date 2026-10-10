@@ -1,37 +1,27 @@
 const cron = require("node-cron");
+const moment = require("moment-timezone");
 const config = require("../config");
 const logger = require("../utils/logger");
-const { shouldRunJob } = require("../utils/market-time");
+const { shouldRunJob, getTodayString } = require("../utils/market-time");
 const retry = require("../utils/retry");
 const pricePublisher = require("../publishers/price.publisher");
+const priceValidator = require("../validators/price.validator");
+const symbolStore = require("../utils/symbol-store");
 const { createSsiApi } = require("../auth/ssi.auth");
 const ssiApi = require("../config/ssi-api");
 
 const api = createSsiApi();
 
 /**
- * Helper: lấy ngày hôm nay theo format dd/MM/yyyy
- */
-const getTodayString = () => {
-  const now = new Date();
-  const dd = String(now.getDate()).padStart(2, "0");
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const yyyy = now.getFullYear();
-  return `${dd}/${mm}/${yyyy}`;
-};
-
-/**
  * Lấy data 1 index từ SSI DailyIndex
  */
-const fetchSingleIndex = async (indexId) => {
+const fetchSingleIndex = async (indexId, date = getTodayString()) => {
   return retry(async () => {
-    const today = getTodayString();
-
     const response = await api.get(ssiApi.MARKET.DAILY_INDEX, {
       params: {
         indexId,
-        fromDate: today,
-        toDate: today,
+        fromDate: date,
+        toDate: date,
         pageIndex: 1,
         pageSize: 10,
       },
@@ -44,6 +34,10 @@ const fetchSingleIndex = async (indexId) => {
     }
 
     const latest = rawData.data[0];
+
+    // DailyIndex trả Time = null nên lấy đầu phút hiện tại làm recorded_at:
+    // cron 30s gọi 2 lần/phút -> cùng recorded_at -> backend upsert, mỗi index 1 snapshot/phút.
+    const snapshotTime = moment().tz(config.trading.timezone).startOf("minute").toISOString();
 
     const indexData = {
       symbol: indexId,
@@ -58,8 +52,12 @@ const fetchSingleIndex = async (indexId) => {
       declines: parseInt(latest.Declines || 0),
       noChanges: parseInt(latest.NoChanges || 0),
       source: "ssi",
-      timestamp: new Date().toISOString(),
+      timestamp: snapshotTime,
     };
+
+    if (!priceValidator.validate(indexData)) {
+      throw new Error(`Dữ liệu index ${indexId} không hợp lệ`);
+    }
 
     await pricePublisher.publishPrice(indexData);
     logger.debug(`📊 Đã publish index ${indexId}: ${indexData.price}`);
@@ -69,7 +67,7 @@ const fetchSingleIndex = async (indexId) => {
 };
 
 /**
- * Job thu thập chỉ số thị trường (VN-Index, HNX-Index, UPCOM-Index)
+ * Job thu thập chỉ số thị trường (toàn bộ chỉ số SSI liệt kê: VNINDEX, VN30, HNXIndex...)
  */
 const startMarketIndexJob = () => {
   logger.info(`📅 Market Index Job đã được lập lịch: ${config.cron.marketIndex}`);
@@ -83,7 +81,12 @@ const startMarketIndexJob = () => {
 
       logger.info("🚀 Bắt đầu job thu thập chỉ số thị trường...");
 
-      const indexList = config.defaultIndexSymbols; 
+      // Toàn bộ chỉ số trong SSI IndexList (symbol-list.job cập nhật). SSI DailyIndex chỉ nhận 1 mã / lần gọi
+      const indexList = symbolStore.getIndexSymbols();
+      if (indexList.length === 0) {
+        logger.warn("⚠️ Danh sách chỉ số chưa sẵn sàng (đang chờ lấy từ SSI), bỏ qua lượt này");
+        return;
+      }
       const results = await Promise.allSettled(
         indexList.map(indexId => fetchSingleIndex(indexId))
       );
@@ -100,4 +103,5 @@ const startMarketIndexJob = () => {
 
 module.exports = {
   startMarketIndexJob,
+  fetchSingleIndex,
 };

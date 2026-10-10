@@ -8,7 +8,7 @@
     "dev": "nodemon src/server.js",
     "lint": "eslint src/**/*.js",
     "lint:fix": "eslint src/**/*.js --fix",
-    "test": "echo \"No tests yet\" && exit 0"
+    "test": "node --test"
   },
   "dependencies": {
     "amqplib": "^0.10.3",

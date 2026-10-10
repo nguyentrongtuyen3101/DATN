@@ -10,6 +10,7 @@ module.exports = {
     SECURITIES: "/api/v2/Market/Securities",          
     SECURITIES_DETAILS: "/api/v2/Market/SecuritiesDetails",
     INDEX_LIST: "/api/v2/Market/IndexList",
+    INDEX_COMPONENTS: "/api/v2/Market/IndexComponents",
     DAILY_OHLC: "/api/v2/Market/DailyOhlc",
     INTRADAY_OHLC: "/api/v2/Market/IntradayOhlc",
     DAILY_INDEX: "/api/v2/Market/DailyIndex",
