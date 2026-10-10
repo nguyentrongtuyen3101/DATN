@@ -33,8 +33,14 @@ const config = {
     consumerId: process.env.SSI_CONSUMER_ID,
     consumerSecret: process.env.SSI_CONSUMER_SECRET,
     timeout: parseInt(process.env.SSI_TIMEOUT_MS) || 8000,
-    // Mã index (vd VN30) dùng làm watchlist giá cổ phiếu. Để trống = poll toàn bộ ~1800 mã (rất chậm vì rate limit)
+    // Mã index (vd VN30) dùng làm watchlist REST - chỉ dùng khi streaming tắt / mất kết nối.
+    // Để trống = poll toàn bộ ~1800 mã (rất chậm vì rate limit)
     watchlistIndex: (process.env.WATCHLIST_INDEX || "").trim(),
+    // Streaming (SignalR) của SSI FastConnect: giá mọi cổ phiếu + chỉ số HOSE real-time
+    streamEnabled: process.env.SSI_STREAM_ENABLED !== "false",
+    streamUrl: process.env.SSI_STREAM_URL || "https://fc-datahub.ssi.com.vn/v2.0/signalr",
+    // Mỗi mã gửi tối đa 1 bản cập nhật nến / khoảng này
+    streamFlushMs: parseInt(process.env.SSI_STREAM_FLUSH_MS) || 1000,
   },
 
   cafef: {

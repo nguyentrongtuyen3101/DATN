@@ -16,9 +16,39 @@ const STOCK_SEC_TYPE = "S"; // SecuritiesDetails.SecType: S=cổ phiếu, W=ch�
 // Lấy danh mục lỗi lúc khởi động -> thử lại sau khoảng này (thay cho danh sách mã dự phòng trong .env)
 const RETRY_INTERVAL_MS = 5 * 60 * 1000;
 
-/** Gọi SSI có retry, trả về body JSON. */
-const ssiGet = (path, params, operation) =>
-  retry(async () => (await api.get(path, { params })).data, { operation });
+/**
+ * Gọi SSI có retry, trả về body JSON. validate(body) ném lỗi nếu dữ liệu chưa dùng được -> cũng được thử lại
+ * (SSI đôi khi trả "Success" kèm dữ liệu rỗng / thiếu).
+ */
+const ssiGet = (path, params, operation, validate) =>
+  retry(
+    async () => {
+      const body = (await api.get(path, { params })).data;
+      validate?.(body);
+      return body;
+    },
+    { operation }
+  );
+
+/** Các dòng chứng khoán trong 1 trang SecuritiesDetails. */
+const pageRows = (body) => (body?.data || []).flatMap((block) => block.RepeatedInfo || []);
+
+// totalRecord của SSI thường lệch vài dòng so với số dòng thật (HNX báo 450, luôn trả 448) -> cho phép hụt
+// chừng này dòng mỗi trang; trang hụt nhiều / rỗng mới là SSI trả thiếu
+const MISSING_ROWS_TOLERANCE = 5;
+
+/**
+ * Số dòng 1 trang phải có theo totalRecord (trang giữa đủ PAGE_SIZE, trang cuối phần còn lại). Hàm thuần.
+ */
+const expectedPageRows = (totalRecord, pageIndex, pageSize = PAGE_SIZE) =>
+  Math.max(0, Math.min(pageSize, totalRecord - (pageIndex - 1) * pageSize));
+
+/**
+ * Trang hụt dòng = SSI trả thiếu -> phải thử lại, không được coi là đã hết dữ liệu. Hàm thuần.
+ * Từng có lần trang 2 của HOSE trả rỗng: danh sách 297/403 mã bị coi là đầy đủ, backend ngừng ~100 mã HOSE.
+ */
+const isPageShort = (got, expected) =>
+  (expected > 0 && got === 0) || got < expected - MISSING_ROWS_TOLERANCE;
 
 /** Gộp khoảng trắng; SSI hay chèn khoảng trắng không ngắt dòng (U+00A0) vào tên. */
 const cleanText = (value) => (value || "").replace(/\s+/g, " ").trim();
@@ -26,18 +56,27 @@ const cleanText = (value) => (value || "").replace(/\s+/g, " ").trim();
 /**
  * Toàn bộ cổ phiếu của 1 sàn qua SecuritiesDetails, phân trang theo totalRecord.
  * Không dùng endpoint Securities: thực tế nó chỉ trả vài mã thay đổi gần đây (HOSE: 6 chứng quyền).
+ * Trang nào hụt dòng (isPageShort) thì thử lại, vẫn hụt thì ném lỗi -> danh sách không bị coi là đầy đủ.
  */
 const fetchMarketStocks = async (market) => {
   const stocks = [];
+  let fetched = 0;
+  let totalRecord = 0;
 
   for (let pageIndex = 1; pageIndex <= MAX_PAGES; pageIndex++) {
     const body = await ssiGet(
       ssiApi.MARKET.SECURITIES_DETAILS,
       { market, pageIndex, pageSize: PAGE_SIZE },
-      `SymbolList-${market}-p${pageIndex}`
+      `SymbolList-${market}-p${pageIndex}`,
+      (b) => {
+        const got = pageRows(b).length;
+        const expected = expectedPageRows(parseInt(b?.totalRecord || 0, 10), pageIndex);
+        if (isPageShort(got, expected)) throw new Error(`trang ${pageIndex} chỉ có ${got}/${expected} dòng`);
+      }
     );
 
-    const rows = (body?.data || []).flatMap((block) => block.RepeatedInfo || []);
+    const rows = pageRows(body);
+    fetched += rows.length;
     stocks.push(
       ...rows
         .filter((row) => row.SecType === STOCK_SEC_TYPE && row.Symbol)
@@ -49,10 +88,13 @@ const fetchMarketStocks = async (market) => {
         }))
     );
 
-    const totalRecord = parseInt(body?.totalRecord || 0, 10);
+    totalRecord = parseInt(body?.totalRecord || 0, 10);
     if (rows.length === 0 || pageIndex * PAGE_SIZE >= totalRecord) break;
   }
 
+  if (isPageShort(fetched, totalRecord)) {
+    throw new Error(`chỉ lấy được ${fetched}/${totalRecord} dòng`);
+  }
   return stocks;
 };
 
@@ -182,12 +224,15 @@ const syncStocks = async () => {
     logger.info(`➕ Đăng ký thêm ${missing.length} mã watchlist không có trong danh sách SSI: ${missing.map((s) => s.ticker).join(",")}`);
   }
 
-  // tracked: mã thuộc watchlist -> frontend biết mã nào có giá cập nhật
+  // tracked: mã có giá cập nhật -> có streaming thì mọi cổ phiếu, không thì chỉ watchlist REST
   const watched = new Set(watchlist);
-  const toRegister = stocks.concat(missing).map((s) => ({ ...s, tracked: watched.has(s.ticker) }));
+  const tracked = (ticker) => config.ssi.streamEnabled || watched.has(ticker);
+  const toRegister = stocks.concat(missing).map((s) => ({ ...s, tracked: tracked(s.ticker) }));
   if (toRegister.length > 0) {
     // Cả lô upsert trong 1 câu SQL ở backend (vài chục ms) -> gửi 1 message là đủ, không cần chia ưu tiên
-    await symbolPublisher.publishSymbolList(toRegister, "ssi", { assetType: "stock", complete });
+    const published = await symbolPublisher.publishSymbolList(toRegister, "ssi", { assetType: "stock", complete });
+    // Đăng ký xong mới cho luồng streaming gửi giá các mã này (mã chưa đăng ký -> tick vào DLQ)
+    if (published) symbolStore.setStockCatalog(toRegister.map((s) => s.ticker), { complete });
   } else {
     logger.warn("⚠️ Không lấy được cổ phiếu nào từ SSI");
   }
@@ -244,4 +289,6 @@ module.exports = {
   fetchAllStocks,
   fetchIndices,
   fetchIndexComponents,
+  expectedPageRows,
+  isPageShort,
 };

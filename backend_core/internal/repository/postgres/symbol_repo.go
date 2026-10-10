@@ -108,15 +108,17 @@ func (r *symbolRepository) SyncBatch(ctx context.Context, symbols []domain.Symbo
 
 	// 1 câu cho cả lô (unnest các mảng thành bảng) thay vì 2 câu / mã.
 	// Mã đã có: giữ nguyên id (prices / candles đang tham chiếu), cập nhật thông tin và bật lại.
+	// Mã gửi lên không có sàn = đăng ký bù khi nguồn thiếu thông tin (vd mã watchlist không có trong danh sách
+	// SSI) -> giữ tên + sàn đang có, không ghi đè bằng tên tạm (= mã) và sàn trống.
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO symbols (id, ticker, name, asset_type, exchange, is_active, is_tracked, volume_rank)
 		SELECT gen_random_uuid()::text, t.ticker, t.name, t.asset_type, NULLIF(t.exchange, ''), true, t.tracked, t.rank
 		FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::bool[], $6::int[])
 			AS t(ticker, name, asset_type, exchange, tracked, rank)
 		ON CONFLICT (ticker) DO UPDATE SET
-			name = EXCLUDED.name,
+			name = CASE WHEN EXCLUDED.exchange IS NULL THEN symbols.name ELSE EXCLUDED.name END,
 			asset_type = EXCLUDED.asset_type,
-			exchange = EXCLUDED.exchange,
+			exchange = COALESCE(EXCLUDED.exchange, symbols.exchange),
 			is_active = true,
 			is_tracked = EXCLUDED.is_tracked,
 			-- Lô không kèm hạng (nguồn lỗi lấy khối lượng) -> giữ hạng cũ

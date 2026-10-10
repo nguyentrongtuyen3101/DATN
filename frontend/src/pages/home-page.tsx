@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react'
 import { useDeferredValue, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
 
 import { LoadMoreTrigger } from '@/components/load-more-trigger'
 import { EmptyState, ErrorState, LoadingState } from '@/components/page-state'
@@ -10,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MarketStatus, TickerCard } from '@/features/market'
 import { SymbolTable, useSymbols, type AssetType, type MarketSymbol } from '@/features/symbols'
+import { cn } from '@/lib/utils'
 
 // ~1800 cổ phiếu đã tải về trong 1 request; dựng hết 1 lần thì bảng nặng -> hiện dần theo cuộn
 const PAGE_SIZE = 50
@@ -22,6 +24,14 @@ const FEATURED_INDICES = ['VNINDEX', 'VN30', 'HNXIndex', 'HNXUpcomIndex']
 const TOP_CRYPTO = 10
 
 const ASSET_TYPES: AssetType[] = ['stock', 'crypto', 'index']
+
+// Tab + từ khoá của bảng mã lưu trên URL (?tab=crypto&q=btc): vào chi tiết 1 mã rồi quay lại vẫn đúng tab
+const parseAssetType = (value: string | null): AssetType =>
+  ASSET_TYPES.find((type) => type === value) ?? 'stock'
+
+// Số dòng bảng mã đã hiện lần cuối, giữ trong bộ nhớ suốt phiên dùng app: quay lại trang chủ thì bảng còn
+// đủ dòng như lúc rời đi, khôi phục vị trí cuộn mới tới đúng chỗ
+let lastPaging = { filterKey: '', count: PAGE_SIZE }
 
 /**
  * featured: chỉ hiện các mã này theo đúng thứ tự (mã chưa có trong danh mục thì bỏ qua);
@@ -57,8 +67,13 @@ export function HomePage() {
         title={t('market.sections.index')}
         assetType="index"
         featured={FEATURED_INDICES}
+        gridClassName="lg:grid-cols-4"
       />
-      <TickerSection title={t('market.sections.crypto')} assetType="crypto" />
+      <TickerSection
+        title={t('market.sections.crypto')}
+        assetType="crypto"
+        gridClassName="lg:grid-cols-5"
+      />
       <SymbolBrowser />
     </div>
   )
@@ -68,10 +83,12 @@ function TickerSection({
   title,
   assetType,
   featured,
+  gridClassName,
 }: {
   title: string
   assetType: AssetType
   featured?: string[]
+  gridClassName: string
 }) {
   const { data = [], isPending, error } = useSymbols({ assetType })
   const symbols = useMemo(() => pickTickers(data, featured), [data, featured])
@@ -84,10 +101,10 @@ function TickerSection({
       {error ? (
         <ErrorState error={error} />
       ) : (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className={cn('grid grid-cols-2 gap-3', gridClassName)}>
           {isPending
-            ? Array.from({ length: 4 }, (_, i) => (
-                <Skeleton key={i} className="h-[152px] rounded-xl" />
+            ? Array.from({ length: featured?.length ?? TOP_CRYPTO }, (_, i) => (
+                <Skeleton key={i} className="h-[178px] rounded-xl" />
               ))
             : symbols.map((s) => (
                 <TickerCard
@@ -106,9 +123,23 @@ function TickerSection({
 
 function SymbolBrowser() {
   const { t } = useTranslation()
-  const [assetType, setAssetType] = useState<AssetType>('stock')
-  const [keyword, setKeyword] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const assetType = parseAssetType(searchParams.get('tab'))
+  const keyword = searchParams.get('q') ?? ''
   const deferredKeyword = useDeferredValue(keyword)
+  // replace: đổi tab / gõ tìm kiếm không tạo thêm mục lịch sử, nút Back vẫn về trang trước đó
+  const updateParams = (changes: Record<string, string>) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        for (const [key, value] of Object.entries(changes)) {
+          if (value) next.set(key, value)
+          else next.delete(key)
+        }
+        return next
+      },
+      { replace: true, preventScrollReset: true },
+    )
   const { data: symbols = [], isPending, error } = useSymbols({ assetType })
 
   const matched = useMemo(() => {
@@ -122,10 +153,15 @@ function SymbolBrowser() {
   // Đổi bộ lọc thì quay về trang đầu. Lưu kèm khoá bộ lọc thay vì reset bằng effect
   // -> không có 1 lần render thừa với số dòng cũ.
   const filterKey = `${assetType}|${deferredKeyword}`
-  const [paging, setPaging] = useState({ filterKey, count: PAGE_SIZE })
+  const [paging, setPaging] = useState(() =>
+    lastPaging.filterKey === filterKey ? lastPaging : { filterKey, count: PAGE_SIZE },
+  )
   const visibleCount = paging.filterKey === filterKey ? paging.count : PAGE_SIZE
   const hasMore = visibleCount < matched.length
-  const loadMore = () => setPaging({ filterKey, count: visibleCount + PAGE_SIZE })
+  const loadMore = () => {
+    lastPaging = { filterKey, count: visibleCount + PAGE_SIZE }
+    setPaging(lastPaging)
+  }
 
   return (
     <Card>
@@ -137,7 +173,10 @@ function SymbolBrowser() {
           )}
         </CardTitle>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Tabs value={assetType} onValueChange={(v) => setAssetType(v as AssetType)}>
+          <Tabs
+            value={assetType}
+            onValueChange={(v) => updateParams({ tab: v === 'stock' ? '' : v })}
+          >
             <TabsList>
               {ASSET_TYPES.map((type) => (
                 <TabsTrigger key={type} value={type}>
@@ -150,7 +189,7 @@ function SymbolBrowser() {
             <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
             <Input
               value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
+              onChange={(e) => updateParams({ q: e.target.value })}
               placeholder={t('symbols.searchPlaceholder')}
               className="pl-8 sm:w-64"
             />

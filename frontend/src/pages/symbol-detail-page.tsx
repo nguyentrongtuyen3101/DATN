@@ -1,7 +1,7 @@
 import { ArrowLeft, LogIn } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { EmptyState, ErrorState, LoadingState } from '@/components/page-state'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -18,6 +18,7 @@ import {
   formatPrice,
   formatTime,
   formatVolume,
+  mergeSessionWithQuote,
   useCandles,
   useIndicator,
   useLatestPrice,
@@ -70,11 +71,22 @@ export function SymbolDetailPage() {
 
 function SymbolDetail({ symbol }: { symbol: MarketSymbol }) {
   const { t } = useTranslation()
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  // Quay lại đúng trang trước (giữ tab / tìm kiếm / vị trí cuộn của trang chủ) thay vì mở trang chủ mới;
+  // vào thẳng bằng link (không có trang trước trong app) thì về trang chủ như thường
+  const goBack = (event: MouseEvent<HTMLAnchorElement>) => {
+    const newTab = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
+    if (newTab || location.key === 'default') return
+    event.preventDefault()
+    void navigate(-1)
+  }
 
   return (
     <div className="space-y-6">
       <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link to="/">
+        <Link to="/" onClick={goBack}>
           <ArrowLeft />
           {t('market.detail.back')}
         </Link>
@@ -94,8 +106,9 @@ function QuoteHeader({ symbol }: { symbol: MarketSymbol }) {
 
   const quote = price.data
   const change = quote && daily.data ? computeChange(quote.price, daily.data) : null
-  // Số liệu phiên lấy từ nến ngày gần nhất (giá mở cửa / cao / thấp của cả phiên, không phải của nến cuối)
-  const session = daily.data?.at(-1)
+  // Số liệu phiên lấy từ nến ngày gần nhất (giá mở cửa / cao / thấp của cả phiên, không phải của nến cuối);
+  // cao / thấp cập nhật theo giá realtime, khối lượng theo lần tải lại nến ngày
+  const session = mergeSessionWithQuote(daily.data?.at(-1), quote)
   const fmt = (value: number) => formatPrice(value, symbol.assetType, intlLocale)
 
   return (

@@ -103,9 +103,15 @@ func TestSymbolRepository_SyncBatch(t *testing.T) {
 		t.Errorf("Deactivated = %d, muốn >= 1", res.Deactivated)
 	}
 
-	// Lần 3: C niêm yết lại -> bật lại; lô không đầy đủ thì không ngừng ai
-	if _, err = repo.SyncBatch(ctx, []domain.Symbol{sym(c, "C")}, ""); err != nil {
+	// Lần 3: C niêm yết lại -> bật lại; lô không đầy đủ thì không ngừng ai.
+	// A gửi kèm dạng đăng ký bù (tên = mã, không có sàn) -> giữ tên + sàn cũ
+	placeholder := sym(a, a)
+	placeholder.Exchange = ""
+	if _, err = repo.SyncBatch(ctx, []domain.Symbol{sym(c, "C"), placeholder}, ""); err != nil {
 		t.Fatalf("lần 3 lỗi: %v", err)
+	}
+	if found, _ := repo.FindByTicker(ctx, a); found.Name != "A mới" || found.Exchange != "HOSE" {
+		t.Errorf("đăng ký bù không được ghi đè thông tin cũ: name=%q exchange=%q", found.Name, found.Exchange)
 	}
 	for _, ticker := range []string{a, b, c} {
 		if _, _, active := state(ticker); !active {

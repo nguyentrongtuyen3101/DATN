@@ -7,6 +7,7 @@ const { startMarketIndexJob } = require("./jobs/market-index.job");
 const { startSymbolListJob, runSymbolListJobWithRetry } = require("./jobs/symbol-list.job");
 const { startCryptoListJob, runCryptoListJobWithRetry } = require("./jobs/crypto-list.job");
 const binanceCollector = require("./collectors/binance.collector");
+const ssiStream = require("./collectors/ssi-stream.collector");
 
 /**
  * Khởi động Server
@@ -24,6 +25,11 @@ const startServer = async () => {
     // 1c. Danh mục chỉ số + cổ phiếu từ SSI (lỗi thì tự thử lại nền, không chặn khởi động)
     logger.info("📋 Đang fetch danh sách symbol lần đầu...");
     await runSymbolListJobWithRetry();
+
+    // 1d. Giá real-time mọi cổ phiếu + chỉ số HOSE qua streaming SSI (chỉ gửi mã đã đăng ký ở bước 1c;
+    // danh mục chưa có thì luồng chạy nhưng chưa gửi gì, job danh mục thử lại sẽ bổ sung)
+    if (config.ssi.streamEnabled) ssiStream.start();
+    else logger.warn("⚠️ SSI_STREAM_ENABLED=false: cổ phiếu chỉ lấy giá watchlist bằng REST");
 
     // 2. Khởi động các Cron Jobs (stock, chạy theo lịch)
     logger.info("📅 Đang khởi động Cron Jobs...");
@@ -44,6 +50,7 @@ const startServer = async () => {
       logger.info("🛑 Bắt đầu graceful shutdown...");
 
       binanceCollector.stop();
+      ssiStream.stop();
 
       server.close(() => {
         logger.info("HTTP server closed");

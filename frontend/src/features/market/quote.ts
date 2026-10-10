@@ -1,6 +1,6 @@
 import type { AssetType } from '@/features/symbols'
 
-import type { Candle, PriceChange } from './types'
+import type { Candle, LatestPrice, PriceChange } from './types'
 
 export const VN_TIMEZONE = 'Asia/Ho_Chi_Minh'
 
@@ -20,6 +20,27 @@ export function computeChange(price: number, dailyCandles: Candle[]): PriceChang
     change,
     percent: (change / reference) * 100,
     reference: n >= 2 ? 'previous-close' : 'open',
+  }
+}
+
+// Ngày theo giờ VN (số ngày kể từ epoch) - nến 1d của backend mở lúc 00:00 +07 cho mọi loại tài sản
+const vnDay = (iso: string) => Math.floor((Date.parse(iso) / 1000 + 7 * 60 * 60) / 86_400)
+
+/**
+ * Số liệu phiên (nến ngày) cập nhật theo giá realtime: cao / thấp / đóng lấy thêm từ tick mới nhất nếu tick
+ * cùng ngày với nến. Khối lượng giữ nguyên: tick chỉ mang khối lượng của nến 1 phút, cộng dồn sẽ tính trùng.
+ * Tick đã sang ngày mới mà nến ngày chưa kịp gộp -> trả nguyên nến cũ, lần tải lại kế tiếp sẽ có nến mới.
+ */
+export function mergeSessionWithQuote(
+  session: Candle | undefined,
+  quote: LatestPrice | null | undefined,
+) {
+  if (!session || !quote || vnDay(quote.recordedAt) !== vnDay(session.time)) return session
+  return {
+    ...session,
+    high: Math.max(session.high, quote.high ?? quote.price, quote.price),
+    low: Math.min(session.low, quote.low ?? quote.price, quote.price),
+    close: quote.price,
   }
 }
 

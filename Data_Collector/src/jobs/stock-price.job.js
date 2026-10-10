@@ -2,6 +2,8 @@ const cron = require("node-cron");
 const config = require("../config");
 const logger = require("../utils/logger");
 const ssiCollector = require("../collectors/ssi.collector");
+const ssiStream = require("../collectors/ssi-stream.collector");
+const symbolStore = require("../utils/symbol-store");
 const { shouldRunJob } = require("../utils/market-time");
 
 /**
@@ -17,10 +19,16 @@ const startStockPriceJob = () => {
         return;
       }
 
-      logger.info("🚀 Bắt đầu job thu thập giá cổ phiếu...");
+      // REST chỉ còn là dự phòng: bỏ qua mã đang có dữ liệu streaming (mất kết nối thì mọi mã đều "cũ")
+      const watchlist = symbolStore.getSymbols();
+      const symbols = watchlist.filter((s) => !ssiStream.isFresh(s));
+      if (watchlist.length > 0 && symbols.length === 0) {
+        logger.debug("⏸️ Mọi mã watchlist đều có dữ liệu streaming, bỏ qua REST");
+        return;
+      }
 
-      // Ưu tiên SSI, tự động fallback sang CAFEF nếu cần
-      await ssiCollector.fetchPrices();
+      logger.info(`🚀 Bắt đầu job thu thập giá cổ phiếu (REST, ${symbols.length}/${watchlist.length} mã)...`);
+      await ssiCollector.fetchPrices(symbols);
 
       logger.info("✅ Job thu thập giá cổ phiếu hoàn thành");
     } catch (error) {

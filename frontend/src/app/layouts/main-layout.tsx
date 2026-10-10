@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, ScrollRestoration } from 'react-router'
 
 import { AccountMenu } from '@/features/auth'
 import { LanguageSwitcher, ThemeToggle } from '@/features/preferences'
@@ -13,17 +13,17 @@ export function MainLayout() {
   return (
     <div className="bg-background min-h-svh">
       <header className="bg-background/80 sticky top-0 z-20 border-b backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-6 px-4">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-6 px-4">
           <NavLink to="/" className="flex shrink-0 items-center gap-2.5">
-            {/* Ảnh gốc có nhiều khoảng trống quanh linh vật -> phóng to để lấp khung */}
-            <span className="bg-card flex size-8 overflow-hidden rounded-lg border">
+            {/* object-fill: kéo giãn ảnh vừa đúng khung (chấp nhận méo nếu tỉ lệ khác khung) */}
+            <span className="flex size-10 overflow-hidden rounded-xl bg-[#c8102e] shadow-sm">
               <img
-                src="/orca.jpeg"
+                src="/logo.jpeg"
                 alt={t('app.logoAlt')}
-                className="size-full scale-[1.7] object-cover"
+                className="size-full object-fill"
               />
             </span>
-            <span className="hidden text-[15px] font-semibold tracking-tight min-[420px]:inline">
+            <span className="hidden text-[17px] font-semibold tracking-tight min-[420px]:inline">
               {t('app.brandPrefix')}
               <span className="text-brand">{t('app.brandSuffix')}</span>
             </span>
@@ -55,9 +55,11 @@ export function MainLayout() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1280px] px-4 py-6">
+      <main className="mx-auto max-w-[1440px] px-4 py-6">
         <Outlet />
       </main>
+      {/* Back / Forward về đúng vị trí cuộn cũ, mở trang mới thì lên đầu trang */}
+      <ScrollRestoration />
     </div>
   )
 }

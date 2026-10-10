@@ -12,7 +12,7 @@ import {
   type SeriesType,
   type UTCTimestamp,
 } from 'lightweight-charts'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 
 import type { AssetType } from '@/features/symbols'
 import { useLanguage } from '@/lib/i18n'
@@ -403,7 +403,18 @@ export function CandleChart({
 
   useLivePrice(ticker, applyTick, live)
 
-  return <div ref={containerRef} className={cn('h-[460px] w-full', className)} />
+  // Phần giá giữ nguyên chiều cao, mỗi pane chỉ báo (RSI / MACD) cộng thêm chiều cao riêng thay vì chia nhỏ
+  const paneCount = PANE_INDICATORS.filter((type) => type in indicators).length
+  return (
+    <div
+      ref={containerRef}
+      style={{ '--chart-panes': paneCount } as CSSProperties}
+      className={cn(
+        'h-[calc(380px+var(--chart-panes)*130px)] w-full md:h-[calc(560px+var(--chart-panes)*170px)]',
+        className,
+      )}
+    />
+  )
 }
 
 /** Đổ dữ liệu 1 đường chỉ báo; giai đoạn warm-up (null) thành điểm trống để giữ thẳng hàng với nến. */

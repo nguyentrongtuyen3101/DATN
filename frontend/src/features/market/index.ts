@@ -11,6 +11,7 @@ export {
   formatTime,
   formatVolume,
   getVnMarketSession,
+  mergeSessionWithQuote,
   type MarketSessionStatus,
 } from './quote'
 export type {

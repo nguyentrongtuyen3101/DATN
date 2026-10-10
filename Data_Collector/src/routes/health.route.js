@@ -4,6 +4,7 @@ const logger = require("../utils/logger");
 const config = require("../config");
 const { isTradingTime, isTradingDay, getCurrentTime } = require("../utils/market-time");
 const { isConnected } = require("../publishers/rabbitmq.publisher");
+const ssiStream = require("../collectors/ssi-stream.collector");
 
 /**
  * Health Check Route
@@ -30,6 +31,10 @@ router.get("/", async (req, res) => {
     rabbitmq: {
       connected: isConnected(),
       exchange: config.rabbitmq.exchangePrices
+    },
+    ssiStream: {
+      enabled: config.ssi.streamEnabled,
+      connected: ssiStream.isConnected(),
     }
   };
 

@@ -7,6 +7,7 @@ const retry = require("../utils/retry");
 const pricePublisher = require("../publishers/price.publisher");
 const priceValidator = require("../validators/price.validator");
 const symbolStore = require("../utils/symbol-store");
+const ssiStream = require("../collectors/ssi-stream.collector");
 const { createSsiApi } = require("../auth/ssi.auth");
 const ssiApi = require("../config/ssi-api");
 
@@ -79,14 +80,17 @@ const startMarketIndexJob = () => {
         return;
       }
 
-      logger.info("🚀 Bắt đầu job thu thập chỉ số thị trường...");
-
-      // Toàn bộ chỉ số trong SSI IndexList (symbol-list.job cập nhật). SSI DailyIndex chỉ nhận 1 mã / lần gọi
-      const indexList = symbolStore.getIndexSymbols();
-      if (indexList.length === 0) {
+      // Toàn bộ chỉ số trong SSI IndexList (symbol-list.job cập nhật). SSI DailyIndex chỉ nhận 1 mã / lần gọi.
+      // Bỏ qua chỉ số đang có dữ liệu streaming (kênh MI hiện chỉ có chỉ số HOSE -> REST còn lo chỉ số HNX)
+      const allIndices = symbolStore.getIndexSymbols();
+      if (allIndices.length === 0) {
         logger.warn("⚠️ Danh sách chỉ số chưa sẵn sàng (đang chờ lấy từ SSI), bỏ qua lượt này");
         return;
       }
+      const indexList = allIndices.filter((id) => !ssiStream.isFresh(id));
+      if (indexList.length === 0) return;
+
+      logger.info(`🚀 Bắt đầu job thu thập chỉ số thị trường (REST, ${indexList.length}/${allIndices.length} chỉ số)...`);
       const results = await Promise.allSettled(
         indexList.map(indexId => fetchSingleIndex(indexId))
       );
