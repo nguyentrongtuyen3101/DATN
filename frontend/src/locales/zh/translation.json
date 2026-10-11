@@ -4,7 +4,8 @@
     "brandSuffix": "Vision",
     "logoAlt": "OrcaVision 标志",
     "nav": {
-      "market": "市场"
+      "market": "市场",
+      "admin": "管理"
     }
   },
   "preferences": {
@@ -37,16 +38,64 @@
   },
   "account": {
     "title": "账户",
-    "description": "通过 Microsoft Entra External ID 登录的信息。",
     "displayName": "显示名称",
     "email": "邮箱",
+    "signIn": "登录方式",
+    "createdAt": "账户创建时间",
+    "signInMethod": {
+      "email": "邮箱 + 密码",
+      "google": "Google"
+    },
+    "sections": {
+      "profile": "个人资料",
+      "investing": "投资偏好",
+      "investingHint": "帮助系统显示适合您的内容。选填。",
+      "about": "更多信息",
+      "aboutHint": "仅用于汇总统计（不会公开显示）。选填。",
+      "system": "系统内"
+    },
+    "market": "关注的市场",
+    "marketOption": {
+      "stock": "股票",
+      "crypto": "加密货币",
+      "both": "两者"
+    },
+    "experience": "投资经验",
+    "experienceOption": {
+      "beginner": "新手",
+      "intermediate": "有经验",
+      "expert": "专业"
+    },
+    "risk": "风险偏好",
+    "riskOption": {
+      "low": "低",
+      "medium": "中",
+      "high": "高"
+    },
+    "emailOptIn": "邮件通知",
+    "emailOptInHint": "同意接收邮件通知（价格提醒、资讯）",
+    "birthYear": "出生年份",
+    "gender": "性别",
+    "genderOption": {
+      "male": "男",
+      "female": "女",
+      "other": "其他",
+      "undisclosed": "不愿透露"
+    },
+    "city": "省 / 市",
+    "notSet": "未选择",
     "roles": "角色",
-    "systemId": "系统 ID",
-    "entraOid": "Entra 对象 ID",
+    "watchlist": "自选",
+    "watchlistCount": "{{count}} 个代码",
+    "save": "保存更改",
+    "reset": "取消",
+    "saved": "资料已保存",
     "role": {
       "user": "用户",
       "admin": "管理员"
-    }
+    },
+    "chooseAvatar": "选择头像",
+    "noAvatar": "不使用预设头像"
   },
   "market": {
     "overview": {
@@ -55,7 +104,10 @@
     },
     "sections": {
       "index": "指数",
-      "crypto": "加密货币"
+      "topStocks": "热门股票",
+      "topStocksHint": "按最近一个交易日的成交额",
+      "crypto": "加密货币",
+      "watchlist": "自选"
     },
     "session": {
       "exchange": "HOSE",
@@ -100,6 +152,26 @@
       "noCandles": "该时间周期暂无K线数据。",
       "notTracked": "该代码不在系统定期采集价格的列表中。",
       "chartFailed": "无法加载图表"
+    },
+    "prediction": {
+      "title": "AI 预测",
+      "loginHint": "登录以查看机器学习模型的价格预测。",
+      "login": "登录",
+      "loadFailed": "无法加载预测",
+      "empty": "该代码暂无预测（模型尚未训练或数据不足）。",
+      "priceAt": "{{time}} 的预测价格",
+      "vsCurrent": "相对当前价格",
+      "accuracy": "方向准确率（回测）",
+      "disclaimer": "机器学习预测仅供参考，不构成投资建议。",
+      "help": "机器学习模型根据近期数据预测目标时间的价格。\"方向准确率\"是在历史数据上检验时猜对涨跌方向的比例——高于 50% 即优于随机猜测。请勿将预测作为买卖的唯一依据。"
+    },
+    "help": {
+      "title": "如何看图",
+      "candles": "每根K线代表一个周期内的价格：绿色实体表示上涨（收盘高于开盘），红色表示下跌；上下影线是最高 / 最低价。下方柱子是成交量。",
+      "bb": "布林带：围绕价格的两条带。触及上轨通常表示过热，触及下轨表示偏冷；带宽收窄往往预示大幅波动。",
+      "rsi": "RSI（0–100）：高于 70 为超买（可能回调），低于 30 为超卖（可能反弹）。",
+      "macd": "MACD：MACD 线上穿信号线是看涨信号，下穿是看跌信号；柱子越高趋势越强。",
+      "cryptoRisk": "加密货币波动极大，一天内可能涨跌数十个百分点——您的资料设置为低风险偏好。"
     }
   },
   "symbols": {
@@ -131,5 +203,87 @@
     "title": "页面不存在",
     "description": "链接不存在或已被更改。",
     "backHome": "返回首页"
+  },
+  "watchlist": {
+    "add": "加自选",
+    "remove": "已加自选",
+    "loginHint": "登录以保存自选代码"
+  },
+  "admin": {
+    "title": "系统管理",
+    "subtitle": "服务状态、队列、数据与用户权限。",
+    "tabs": {
+      "system": "系统",
+      "users": "用户",
+      "stats": "统计"
+    },
+    "system": {
+      "checkedAt": "更新于 {{time}} · 每 10 秒自动刷新",
+      "ticksPerMinute": "每分钟保存的报价",
+      "latestTick": "最新报价",
+      "liveClients": "实时观看者",
+      "liveTickers": "{{count}} 个代码正在被观看",
+      "predictions": "过去 1 小时的预测",
+      "databaseSize": "数据库大小",
+      "backendStarted": "后端启动于",
+      "queues": "RabbitMQ 队列",
+      "queue": "队列",
+      "messages": "等待中",
+      "consumers": "消费者",
+      "queueMissing": "尚未声明",
+      "dlqWarning": "有待检查的失败消息",
+      "backlogWarning": "积压，处理不及",
+      "symbols": "代码目录",
+      "assetType": "类型",
+      "active": "活跃",
+      "tracked": "有价格",
+      "up": "运行中",
+      "down": "无响应",
+      "yes": "是",
+      "no": "否",
+      "disabled": "已关闭",
+      "ssiStream": "SSI 推流",
+      "tradingTime": "交易时间内",
+      "noModel": "尚无模型"
+    },
+    "users": {
+      "note": "姓名和邮箱实时读取自 Entra（本系统不保存），鼠标悬停可查看 oid。撤销角色只移除本系统中的权限，不会删除 Entra 账户。",
+      "empty": "还没有用户登录。",
+      "entraOid": "Entra oid",
+      "roles": "角色",
+      "watchlist": "自选",
+      "actions": "操作",
+      "you": "你",
+      "noRole": "无角色",
+      "grant": "授予{{role}}",
+      "revoke": "撤销{{role}}",
+      "selfLock": "不能撤销自己的管理员权限",
+      "name": "姓名",
+      "noName": "无法获取姓名",
+      "directoryOff": "尚未配置 Microsoft Graph（ENTRA_GRAPH_CLIENT_SECRET），无法显示用户姓名和邮箱。",
+      "directoryError": "无法从 Entra 获取姓名和邮箱：{{error}}"
+    },
+    "stats": {
+      "totalUsers": "用户总数",
+      "profilesFound": "在 Entra 有资料",
+      "emailOptIn": "同意接收邮件",
+      "age": "年龄",
+      "gender": "性别",
+      "market": "关注的市场",
+      "experience": "投资经验",
+      "risk": "风险偏好",
+      "city": "省 / 市",
+      "unknown": "未填写",
+      "otherCities": "其他省份",
+      "tooltip": "{{name}}：{{count}} 人（{{percent}}）",
+      "ageGroup": {
+        "under18": "18 岁以下",
+        "18-24": "18–24",
+        "25-34": "25–34",
+        "35-44": "35–44",
+        "45-54": "45–54",
+        "55+": "55 岁以上"
+      }
+    }
   }
 }

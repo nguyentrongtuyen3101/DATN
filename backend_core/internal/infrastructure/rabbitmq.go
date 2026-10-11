@@ -7,6 +7,7 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	"github.com/nguyentrongtuyen3101/backend_core/internal/config"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/domain"
 )
 
 // RabbitMQConn gói lại connection + channel, để nơi khác chỉ cần Channel để consume.
@@ -111,4 +112,28 @@ func (r *RabbitMQConn) Close() {
 	if r.Conn != nil {
 		r.Conn.Close()
 	}
+}
+
+// QueueStats hỏi số message chờ / consumer của từng queue. Mỗi queue dùng 1 channel riêng: hỏi queue chưa
+// tồn tại làm RabbitMQ đóng channel đó, không ảnh hưởng channel đang consume.
+func (r *RabbitMQConn) QueueStats(names []string) []domain.QueueStatus {
+	out := make([]domain.QueueStatus, 0, len(names))
+	for _, name := range names {
+		status := domain.QueueStatus{Name: name}
+		ch, err := r.Conn.Channel()
+		if err != nil {
+			status.Error = err.Error()
+			out = append(out, status)
+			continue
+		}
+		q, err := ch.QueueDeclarePassive(name, true, false, false, false, nil)
+		if err != nil {
+			status.Error = err.Error()
+		} else {
+			status.Messages, status.Consumers = q.Messages, q.Consumers
+			ch.Close()
+		}
+		out = append(out, status)
+	}
+	return out
 }

@@ -1,0 +1,168 @@
+"""
+ML Prediction Service (FastAPI).
+
+    uvicorn app.main:app --port 8000
+
+- Khởi động: loại tài sản nào chưa có mô hình thì train nền (TRAIN_ON_STARTUP).
+- Train lại hằng ngày theo TRAIN_CRON; train tay: POST /train/{loại} hoặc python -m app.train.
+- Dự đoán: mỗi khi có nến 5 phút mới (tín hiệu RabbitMQ), hoặc theo PREDICT_CRON nếu không cấu hình RabbitMQ.
+"""
+
+import asyncio
+import logging
+import threading
+from contextlib import asynccontextmanager
+
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
+from fastapi import FastAPI, HTTPException
+
+from .config import ASSETS, Settings
+from .model import ModelRegistry
+from .predict import predict_asset
+from .train import NotEnoughData, train_asset
+from .trigger import NewBarDetector, consume
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("ml_service")
+
+settings = Settings()
+registry = ModelRegistry(settings.models_dir)
+# Mỗi loại tài sản 1 khoá: không train / dự đoán chồng nhau cho cùng 1 loại
+locks = {asset: threading.Lock() for asset in ASSETS}
+pending_predictions: set[str] = set()
+# Giữ tham chiếu tới task nền (asyncio chỉ giữ tham chiếu yếu, task có thể bị dọn giữa chừng)
+background_tasks: set[asyncio.Task] = set()
+
+
+def spawn(coro) -> asyncio.Task:
+    task = asyncio.get_running_loop().create_task(coro)
+    background_tasks.add(task)
+    task.add_done_callback(background_tasks.discard)
+    return task
+
+
+def run_train(asset: str, force: bool = False) -> dict | None:
+    with locks[asset]:
+        try:
+            meta = train_asset(asset, settings, force=force)
+            log.info("[%s] Train xong %s (dir_acc %.3f)", asset, meta["model_name"], meta["metrics"]["dir_acc"])
+            return meta
+        except NotEnoughData as e:
+            log.warning("%s", e)
+        except Exception:  # noqa: BLE001 - job nền: ghi log, không làm sập service
+            log.exception("[%s] Train lỗi", asset)
+        return None
+
+
+def run_predict(asset: str) -> int:
+    # Đang train thì bỏ lượt (lượt sau dùng luôn mô hình mới) thay vì xếp hàng chờ vài phút
+    if not locks[asset].acquire(blocking=False):
+        log.info("[%s] Đang train, bỏ qua lượt dự đoán này", asset)
+        return 0
+    try:
+        return len(predict_asset(asset, settings))
+    except Exception:  # noqa: BLE001
+        log.exception("[%s] Dự đoán lỗi", asset)
+        return 0
+    finally:
+        locks[asset].release()
+
+
+async def predict_job(asset: str):
+    await asyncio.to_thread(run_predict, asset)
+
+
+async def train_all():
+    for asset in ASSETS:
+        await asyncio.to_thread(run_train, asset)
+
+
+def schedule_prediction(asset: str):
+    """Có nến mới: chờ backend gộp nến xong rồi dự đoán; nhiều tín hiệu trong lúc chờ chỉ chạy 1 lần."""
+    if asset in pending_predictions:
+        return
+    pending_predictions.add(asset)
+
+    async def run():
+        await asyncio.sleep(settings.predict_delay_seconds)
+        pending_predictions.discard(asset)
+        await predict_job(asset)
+
+    spawn(run())
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    scheduler = AsyncIOScheduler(timezone=settings.timezone)
+    scheduler.add_job(train_all, CronTrigger.from_crontab(settings.train_cron, timezone=settings.timezone))
+
+    consumer = None
+    if settings.rabbitmq_url:
+        detector = NewBarDetector(ASSETS["crypto"].tf_minutes, schedule_prediction)
+        consumer = spawn(consume(settings.rabbitmq_url, settings.rabbitmq_queue, detector))
+    else:
+        for asset in ASSETS:
+            scheduler.add_job(
+                predict_job, CronTrigger.from_crontab(settings.predict_cron, timezone=settings.timezone), args=[asset]
+            )
+    scheduler.start()
+
+    if settings.train_on_startup:
+        missing = [a for a in ASSETS if registry.current_meta(a) is None]
+        if missing:
+            log.info("Chưa có mô hình cho %s -> train nền", ", ".join(missing))
+
+            async def train_missing():
+                for asset in missing:
+                    await asyncio.to_thread(run_train, asset)
+
+            spawn(train_missing())
+
+    yield
+
+    scheduler.shutdown(wait=False)
+    if consumer:
+        consumer.cancel()
+
+
+app = FastAPI(title="OrcaVision ML Prediction Service", lifespan=lifespan)
+
+
+def _check_asset(asset: str):
+    if asset not in ASSETS:
+        raise HTTPException(status_code=404, detail=f"Loại tài sản phải là một trong {list(ASSETS)}")
+
+
+@app.get("/health")
+def health():
+    return {"status": "UP", "models": {a: (registry.current_meta(a) or {}).get("model_name") for a in ASSETS}}
+
+
+@app.get("/models")
+def models():
+    """Mô hình đang dùng của từng loại + chỉ số walk-forward."""
+    out = {}
+    for asset in ASSETS:
+        meta = registry.current_meta(asset)
+        out[asset] = None if meta is None else {
+            k: meta[k] for k in ("model_name", "trained_at", "data", "metrics", "beats_naive", "feature_importance")
+        }
+    return out
+
+
+@app.post("/train/{asset}", status_code=202)
+async def train(asset: str, force: bool = False):
+    """Train nền ngay (không chặn request - train có thể mất vài phút)."""
+    _check_asset(asset)
+    if locks[asset].locked():
+        raise HTTPException(status_code=409, detail=f"{asset} đang train / dự đoán")
+    spawn(asyncio.to_thread(run_train, asset, force))
+    return {"status": "training", "asset": asset}
+
+
+@app.post("/predict/{asset}")
+async def predict(asset: str):
+    _check_asset(asset)
+    count = await asyncio.to_thread(run_predict, asset)
+    return {"asset": asset, "predictions": count}

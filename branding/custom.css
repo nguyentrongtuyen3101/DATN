@@ -1,0 +1,145 @@
+/*
+ * OrcaVision - trang đăng nhập Microsoft Entra External ID - KHUNG TỐI
+ * Upload: Company branding -> Default sign-in experience -> Layout -> Custom CSS (template Full-screen background)
+ *
+ * LƯU Ý: Microsoft LỌC file này khi upload - chỉ giữ selector PHẲNG nằm trong danh sách class họ công bố
+ * (.ext-sign-in-box, .ext-title, .ext-input.ext-text-box, .ext-button.ext-primary, .ext-link...). Selector lồng nhau
+ * (.a .b), theo id (#x), thuộc tính ([x]), :is / :has, * đều bị bỏ -> mỗi quy tắc chỉ dùng 1 selector được phép.
+ * Chữ không có selector riêng (mô tả, tên tài khoản...) ăn màu sáng kế thừa từ .ext-sign-in-box.
+ * Màu: nền #0b0d10, khung #12161b, viền #2a333e, chữ #e7e9ec, chữ phụ #9aa3ad, cam #ea580c.
+ * Dùng kèm banner-logo-245x36.png (chữ "Orca" trắng).
+ */
+
+body {
+  font-family: "Segoe UI Variable", "Segoe UI", Inter, "Noto Sans", Roboto, Ubuntu, "Helvetica Neue", Arial,
+    sans-serif !important;
+  background-color: #0b0d10 !important;
+}
+
+/* Khung đăng nhập: tối, bo góc, đổ bóng; màu chữ sáng cho mọi chữ bên trong kế thừa */
+.ext-sign-in-box {
+  background-color: #12161b !important;
+  color: #e7e9ec !important;
+  border: 1px solid #2a333e !important;
+  border-radius: 16px !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
+  overflow: hidden !important;
+}
+
+/* Tiêu đề: Đăng nhập, Nhập mật khẩu, Duy trì đăng nhập?... */
+.ext-title {
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+
+.ext-subtitle {
+  color: #9aa3ad !important;
+}
+
+/* Ô nhập email / mật khẩu: nền tối, viền đủ 4 cạnh, bo góc, chữ sáng */
+.ext-input.ext-text-box {
+  background-color: #0b0d10 !important;
+  color: #e7e9ec !important;
+  border: 1px solid #2a333e !important;
+  border-radius: 10px !important;
+  padding: 10px 12px !important;
+  caret-color: #ea580c !important;
+}
+
+.ext-input.ext-text-box:hover {
+  border-color: #3a4552 !important;
+}
+
+.ext-input.ext-text-box:focus {
+  border-color: #ea580c !important;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.25) !important;
+  outline: none !important;
+}
+
+.ext-input.ext-text-box.ext-has-error {
+  border-color: #f6465d !important;
+}
+
+.ext-input.ext-text-box.ext-has-error:focus {
+  border-color: #f6465d !important;
+  box-shadow: 0 0 0 3px rgba(246, 70, 93, 0.25) !important;
+}
+
+/* Nút chính: Tiếp theo, Đăng nhập, Tạo... */
+.ext-button.ext-primary {
+  background-color: #ea580c !important;
+  border: 1px solid #ea580c !important;
+  color: #ffffff !important;
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+}
+
+.ext-button.ext-primary:hover {
+  background-color: #c2410c !important;
+  border-color: #c2410c !important;
+}
+
+.ext-button.ext-primary:focus {
+  outline: 2px solid rgba(234, 88, 12, 0.6) !important;
+  outline-offset: 2px !important;
+}
+
+/* Nút phụ: Quay lại, Không... */
+.ext-button.ext-secondary {
+  background-color: transparent !important;
+  border: 1px solid #2a333e !important;
+  color: #e7e9ec !important;
+  border-radius: 10px !important;
+}
+
+.ext-button.ext-secondary:hover {
+  background-color: #1b2129 !important;
+}
+
+/* Link: Tạo tài khoản, Quên mật khẩu? */
+.ext-link {
+  color: #ff8c3a !important;
+  text-decoration: none !important;
+}
+
+.ext-link:hover {
+  color: #ffa766 !important;
+  text-decoration: underline !important;
+}
+
+.ext-error {
+  color: #ff6b7d !important;
+}
+
+/* Dòng mô tả ở đáy khung (mặc định nền xám sáng) */
+.ext-boilerplate-text {
+  background-color: #161b21 !important;
+  color: #9aa3ad !important;
+  border-top: 1px solid #2a333e !important;
+}
+
+/* Khối đăng nhập bằng tài khoản khác (Google...): chưa bật thì trống -> bỏ nền / viền để không còn vạch thừa */
+.ext-promoted-fed-cred-box {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #e7e9ec !important;
+}
+
+/* Footer: điều khoản, quyền riêng tư */
+.ext-footer {
+  background-color: transparent !important;
+  color: #9aa3ad !important;
+}
+
+.ext-footer-links {
+  color: #9aa3ad !important;
+}
+
+.ext-footer-item {
+  color: #9aa3ad !important;
+}
+
+.ext-footer-item:hover {
+  color: #e7e9ec !important;
+}

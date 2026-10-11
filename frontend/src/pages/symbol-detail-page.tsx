@@ -1,4 +1,4 @@
-import { ArrowLeft, LogIn } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Lightbulb, LogIn } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useCurrentUser } from '@/features/auth'
 import {
   CandleChart,
+  PredictionCard,
   PriceChange,
   computeChange,
   formatPrice,
@@ -27,6 +28,8 @@ import {
   type Timeframe,
 } from '@/features/market'
 import { SymbolLogo, useSymbols, type MarketSymbol } from '@/features/symbols'
+import { useProfile } from '@/features/profile'
+import { WatchlistButton } from '@/features/watchlist'
 import { login } from '@/lib/auth'
 import { useLanguage } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -71,6 +74,10 @@ export function SymbolDetailPage() {
 
 function SymbolDetail({ symbol }: { symbol: MarketSymbol }) {
   const { t } = useTranslation()
+  const { isLoading: authLoading, hasRole } = useCurrentUser()
+  // Hồ sơ trên Entra: người mới bắt đầu thấy giải thích biểu đồ / chỉ báo / dự đoán
+  const profile = useProfile(hasRole('user'))
+  const beginner = profile.data?.investmentExperience === 'beginner'
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -93,7 +100,22 @@ function SymbolDetail({ symbol }: { symbol: MarketSymbol }) {
       </Button>
 
       <QuoteHeader symbol={symbol} />
-      <ChartCard symbol={symbol} />
+      {/* Khẩu vị rủi ro thấp (hồ sơ) mà xem tiền mã hoá -> nhắc mức biến động */}
+      {profile.data?.riskAppetite === 'low' && symbol.assetType === 'crypto' && (
+        <Alert>
+          <AlertTriangle />
+          <AlertDescription>{t('market.help.cryptoRisk')}</AlertDescription>
+        </Alert>
+      )}
+      <ChartCard symbol={symbol} beginner={beginner} />
+      {/* Dự đoán dành cho người dùng đã đăng nhập (backend: role user), giống chỉ báo kỹ thuật */}
+      <PredictionCard
+        ticker={symbol.ticker}
+        assetType={symbol.assetType}
+        canView={hasRole('user')}
+        authLoading={authLoading}
+        showHelp={beginner}
+      />
     </div>
   )
 }
@@ -125,6 +147,9 @@ function QuoteHeader({ symbol }: { symbol: MarketSymbol }) {
           <h1 className="text-2xl font-semibold tracking-tight">{symbol.ticker}</h1>
           <Badge variant="outline">{symbol.exchange}</Badge>
           <Badge variant="secondary">{t(`symbols.assetType.${symbol.assetType}`)}</Badge>
+          <div className="ml-1">
+            <WatchlistButton symbol={symbol} />
+          </div>
         </div>
         {symbol.name !== symbol.ticker && <p className="text-muted-foreground">{symbol.name}</p>}
 
@@ -173,7 +198,7 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function ChartCard({ symbol }: { symbol: MarketSymbol }) {
+function ChartCard({ symbol, beginner }: { symbol: MarketSymbol; beginner: boolean }) {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const { isAuthenticated, isLoading: authLoading, hasRole } = useCurrentUser()
@@ -315,6 +340,20 @@ function ChartCard({ symbol }: { symbol: MarketSymbol }) {
             // Mã không theo dõi không có giá realtime -> khỏi chiếm chỗ trong luồng SSE
             live={symbol.tracked}
           />
+        )}
+
+        {beginner && (
+          // Người mới bắt đầu: giải thích cách đọc nến + các chỉ báo đang bật
+          <div className="bg-muted/50 text-muted-foreground space-y-1.5 rounded-lg p-3 text-xs">
+            <p className="text-foreground flex items-center gap-1.5 font-medium">
+              <Lightbulb className="text-brand size-3.5" />
+              {t('market.help.title')}
+            </p>
+            <p>{t('market.help.candles')}</p>
+            {active.map((type) => (
+              <p key={type}>{t(`market.help.${type}`)}</p>
+            ))}
+          </div>
         )}
       </CardContent>
     </Card>

@@ -4,7 +4,8 @@
     "brandSuffix": "Vision",
     "logoAlt": "Logo OrcaVision",
     "nav": {
-      "market": "Thị trường"
+      "market": "Thị trường",
+      "admin": "Quản trị"
     }
   },
   "preferences": {
@@ -37,16 +38,64 @@
   },
   "account": {
     "title": "Tài khoản",
-    "description": "Thông tin đăng nhập qua Microsoft Entra External ID.",
     "displayName": "Tên hiển thị",
     "email": "Email",
+    "signIn": "Đăng nhập bằng",
+    "createdAt": "Ngày tạo tài khoản",
+    "signInMethod": {
+      "email": "Email + mật khẩu",
+      "google": "Google"
+    },
+    "sections": {
+      "profile": "Hồ sơ",
+      "investing": "Hồ sơ đầu tư",
+      "investingHint": "Giúp hệ thống hiển thị nội dung phù hợp với bạn. Không bắt buộc.",
+      "about": "Thông tin thêm",
+      "aboutHint": "Chỉ dùng cho thống kê tổng hợp (không hiện công khai). Không bắt buộc.",
+      "system": "Trong hệ thống"
+    },
+    "market": "Thị trường quan tâm",
+    "marketOption": {
+      "stock": "Cổ phiếu",
+      "crypto": "Tiền mã hoá",
+      "both": "Cả hai"
+    },
+    "experience": "Kinh nghiệm đầu tư",
+    "experienceOption": {
+      "beginner": "Mới bắt đầu",
+      "intermediate": "Có kinh nghiệm",
+      "expert": "Chuyên nghiệp"
+    },
+    "risk": "Khẩu vị rủi ro",
+    "riskOption": {
+      "low": "Thấp",
+      "medium": "Vừa",
+      "high": "Cao"
+    },
+    "emailOptIn": "Nhận email",
+    "emailOptInHint": "Đồng ý nhận email thông báo (cảnh báo giá, tin tức)",
+    "birthYear": "Năm sinh",
+    "gender": "Giới tính",
+    "genderOption": {
+      "male": "Nam",
+      "female": "Nữ",
+      "other": "Khác",
+      "undisclosed": "Không muốn nêu"
+    },
+    "city": "Tỉnh / thành",
+    "notSet": "Chưa chọn",
     "roles": "Vai trò",
-    "systemId": "ID hệ thống",
-    "entraOid": "Entra Object ID",
+    "watchlist": "Mã yêu thích",
+    "watchlistCount": "{{count}} mã",
+    "save": "Lưu thay đổi",
+    "reset": "Huỷ",
+    "saved": "Đã lưu hồ sơ",
     "role": {
       "user": "Người dùng",
       "admin": "Quản trị viên"
-    }
+    },
+    "chooseAvatar": "Chọn ảnh đại diện",
+    "noAvatar": "Không dùng avatar có sẵn"
   },
   "market": {
     "overview": {
@@ -55,7 +104,10 @@
     },
     "sections": {
       "index": "Chỉ số",
-      "crypto": "Crypto"
+      "topStocks": "Cổ phiếu nổi bật",
+      "topStocksHint": "Theo giá trị giao dịch phiên gần nhất",
+      "crypto": "Crypto",
+      "watchlist": "Yêu thích"
     },
     "session": {
       "exchange": "HOSE",
@@ -100,6 +152,26 @@
       "noCandles": "Chưa có dữ liệu nến cho khung thời gian này.",
       "notTracked": "Mã này chưa nằm trong danh sách được hệ thống lấy giá định kỳ.",
       "chartFailed": "Không tải được biểu đồ"
+    },
+    "prediction": {
+      "title": "Dự đoán AI",
+      "loginHint": "Đăng nhập để xem dự đoán giá từ mô hình học máy.",
+      "login": "Đăng nhập",
+      "loadFailed": "Không tải được dự đoán",
+      "empty": "Chưa có dự đoán cho mã này (mô hình chưa được train hoặc mã chưa đủ dữ liệu).",
+      "priceAt": "Giá dự đoán lúc {{time}}",
+      "vsCurrent": "so với giá hiện tại",
+      "accuracy": "Đúng xu hướng (kiểm định)",
+      "disclaimer": "Dự đoán từ mô hình học máy, chỉ mang tính tham khảo, không phải khuyến nghị đầu tư.",
+      "help": "Mô hình học máy dự đoán giá tại thời điểm tới dựa trên dữ liệu gần đây. \"Đúng xu hướng\" là tỉ lệ đoán đúng chiều tăng / giảm khi kiểm tra trên dữ liệu quá khứ - trên 50% là tốt hơn đoán ngẫu nhiên. Đừng dùng dự đoán làm căn cứ duy nhất để mua bán."
+    },
+    "help": {
+      "title": "Cách đọc biểu đồ",
+      "candles": "Mỗi cây nến là giá trong một khung thời gian: thân xanh là giá tăng (đóng cửa cao hơn mở cửa), thân đỏ là giá giảm; râu trên / dưới là giá cao / thấp nhất. Cột ở dưới là khối lượng giao dịch.",
+      "bb": "Bollinger: hai dải bao quanh giá. Giá chạm dải trên thường là đang \"nóng\", chạm dải dưới là đang \"lạnh\"; dải càng hẹp, biến động sắp tới càng dễ mạnh.",
+      "rsi": "RSI (0–100): trên 70 là quá mua (dễ điều chỉnh giảm), dưới 30 là quá bán (dễ hồi phục).",
+      "macd": "MACD: đường MACD cắt lên đường tín hiệu là dấu hiệu tăng, cắt xuống là dấu hiệu giảm; cột càng cao, xu hướng càng mạnh.",
+      "cryptoRisk": "Tiền mã hoá biến động rất mạnh, có thể tăng giảm hàng chục phần trăm trong ngày - hồ sơ của bạn đang chọn khẩu vị rủi ro thấp."
     }
   },
   "symbols": {
@@ -131,5 +203,87 @@
     "title": "Không tìm thấy trang",
     "description": "Đường dẫn không tồn tại hoặc đã bị thay đổi.",
     "backHome": "Về trang chủ"
+  },
+  "watchlist": {
+    "add": "Yêu thích",
+    "remove": "Đã yêu thích",
+    "loginHint": "Đăng nhập để lưu mã yêu thích"
+  },
+  "admin": {
+    "title": "Quản trị hệ thống",
+    "subtitle": "Trạng thái các service, hàng đợi, dữ liệu và phân quyền người dùng.",
+    "tabs": {
+      "system": "Hệ thống",
+      "users": "Người dùng",
+      "stats": "Thống kê"
+    },
+    "system": {
+      "checkedAt": "Cập nhật {{time}} · tự làm mới mỗi 10 giây",
+      "ticksPerMinute": "Tick đã lưu / phút",
+      "latestTick": "Tick mới nhất",
+      "liveClients": "Người xem realtime",
+      "liveTickers": "{{count}} mã đang được xem",
+      "predictions": "Dự đoán 1 giờ qua",
+      "databaseSize": "Dung lượng DB",
+      "backendStarted": "Backend khởi động",
+      "queues": "Hàng đợi RabbitMQ",
+      "queue": "Queue",
+      "messages": "Đang chờ",
+      "consumers": "Consumer",
+      "queueMissing": "Chưa được khai báo",
+      "dlqWarning": "Có message lỗi cần xem",
+      "backlogWarning": "Đang dồn, xử lý không kịp",
+      "symbols": "Danh mục mã",
+      "assetType": "Loại",
+      "active": "Đang hoạt động",
+      "tracked": "Có lấy giá",
+      "up": "Đang chạy",
+      "down": "Không phản hồi",
+      "yes": "Có",
+      "no": "Không",
+      "disabled": "Đã tắt",
+      "ssiStream": "Streaming SSI",
+      "tradingTime": "Trong giờ giao dịch",
+      "noModel": "Chưa có mô hình"
+    },
+    "users": {
+      "note": "Tên và email lấy trực tiếp từ Entra (không lưu trong hệ thống), rê chuột vào tên để xem oid. Thu role chỉ gỡ quyền trong hệ thống, không xoá tài khoản trên Entra.",
+      "empty": "Chưa có người dùng nào đăng nhập.",
+      "entraOid": "Oid Entra",
+      "roles": "Role",
+      "watchlist": "Mã yêu thích",
+      "actions": "Thao tác",
+      "you": "Bạn",
+      "noRole": "Không có role",
+      "grant": "Cấp {{role}}",
+      "revoke": "Thu {{role}}",
+      "selfLock": "Không thể tự thu quyền admin của chính mình",
+      "name": "Tên",
+      "noName": "Không tra được tên",
+      "directoryOff": "Chưa cấu hình Microsoft Graph (ENTRA_GRAPH_CLIENT_SECRET) nên chưa hiện được tên, email người dùng.",
+      "directoryError": "Không lấy được tên, email từ Entra: {{error}}"
+    },
+    "stats": {
+      "totalUsers": "Tổng người dùng",
+      "profilesFound": "Có hồ sơ trên Entra",
+      "emailOptIn": "Đồng ý nhận email",
+      "age": "Độ tuổi",
+      "gender": "Giới tính",
+      "market": "Thị trường quan tâm",
+      "experience": "Kinh nghiệm đầu tư",
+      "risk": "Khẩu vị rủi ro",
+      "city": "Tỉnh / thành",
+      "unknown": "Chưa điền",
+      "otherCities": "Tỉnh khác",
+      "tooltip": "{{name}}: {{count}} người ({{percent}})",
+      "ageGroup": {
+        "under18": "Dưới 18",
+        "18-24": "18–24",
+        "25-34": "25–34",
+        "35-44": "35–44",
+        "45-54": "45–54",
+        "55+": "Từ 55"
+      }
+    }
   }
 }

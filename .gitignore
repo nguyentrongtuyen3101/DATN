@@ -1,0 +1,4 @@
+# Biến môi trường / bí mật: mỗi máy tự tạo .env từ .env.example (không commit giá trị thật)
+.env
+.env.*
+!.env.example

@@ -4,7 +4,8 @@
     "brandSuffix": "Vision",
     "logoAlt": "OrcaVision logo",
     "nav": {
-      "market": "Markets"
+      "market": "Markets",
+      "admin": "Admin"
     }
   },
   "preferences": {
@@ -37,16 +38,64 @@
   },
   "account": {
     "title": "Account",
-    "description": "Sign-in details from Microsoft Entra External ID.",
     "displayName": "Display name",
     "email": "Email",
+    "signIn": "Signs in with",
+    "createdAt": "Account created",
+    "signInMethod": {
+      "email": "Email + password",
+      "google": "Google"
+    },
+    "sections": {
+      "profile": "Profile",
+      "investing": "Investor profile",
+      "investingHint": "Helps the app show content that fits you. Optional.",
+      "about": "About you",
+      "aboutHint": "Used only for aggregate statistics (never shown publicly). Optional.",
+      "system": "In this system"
+    },
+    "market": "Market of interest",
+    "marketOption": {
+      "stock": "Stocks",
+      "crypto": "Crypto",
+      "both": "Both"
+    },
+    "experience": "Investing experience",
+    "experienceOption": {
+      "beginner": "Beginner",
+      "intermediate": "Experienced",
+      "expert": "Professional"
+    },
+    "risk": "Risk appetite",
+    "riskOption": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "emailOptIn": "Emails",
+    "emailOptInHint": "I agree to receive email notifications (price alerts, news)",
+    "birthYear": "Birth year",
+    "gender": "Gender",
+    "genderOption": {
+      "male": "Male",
+      "female": "Female",
+      "other": "Other",
+      "undisclosed": "Prefer not to say"
+    },
+    "city": "Province / city",
+    "notSet": "Not set",
     "roles": "Roles",
-    "systemId": "System ID",
-    "entraOid": "Entra Object ID",
+    "watchlist": "Watchlist",
+    "watchlistCount": "{{count}} symbols",
+    "save": "Save changes",
+    "reset": "Cancel",
+    "saved": "Profile saved",
     "role": {
       "user": "User",
       "admin": "Administrator"
-    }
+    },
+    "chooseAvatar": "Choose a profile picture",
+    "noAvatar": "No preset avatar"
   },
   "market": {
     "overview": {
@@ -55,7 +104,10 @@
     },
     "sections": {
       "index": "Indices",
-      "crypto": "Crypto"
+      "topStocks": "Top stocks",
+      "topStocksHint": "By trading value in the latest session",
+      "crypto": "Crypto",
+      "watchlist": "Watchlist"
     },
     "session": {
       "exchange": "HOSE",
@@ -100,6 +152,26 @@
       "noCandles": "No candle data for this timeframe yet.",
       "notTracked": "This symbol is not on the list the system collects prices for.",
       "chartFailed": "Could not load chart"
+    },
+    "prediction": {
+      "title": "AI prediction",
+      "loginHint": "Sign in to see price predictions from the machine learning model.",
+      "login": "Sign in",
+      "loadFailed": "Failed to load predictions",
+      "empty": "No prediction for this symbol yet (model not trained or not enough data).",
+      "priceAt": "Predicted price at {{time}}",
+      "vsCurrent": "vs current price",
+      "accuracy": "Direction accuracy (backtest)",
+      "disclaimer": "Machine learning prediction for reference only, not investment advice.",
+      "help": "A machine learning model predicts the price at the target time from recent data. \"Direction accuracy\" is how often it got the up / down direction right when tested on past data - above 50% beats guessing. Never use it as your only reason to buy or sell."
+    },
+    "help": {
+      "title": "How to read the chart",
+      "candles": "Each candle is the price over one period: a green body means the price rose (close above open), red means it fell; the upper / lower wicks are the highest / lowest prices. The bars below are trading volume.",
+      "bb": "Bollinger: two bands around the price. Touching the upper band often means \"overheated\", the lower band \"oversold\"; narrowing bands often precede big moves.",
+      "rsi": "RSI (0–100): above 70 is overbought (may pull back), below 30 is oversold (may rebound).",
+      "macd": "MACD: the MACD line crossing above the signal line is a bullish sign, crossing below is bearish; taller bars mean a stronger trend.",
+      "cryptoRisk": "Crypto is highly volatile and can move tens of percent in a day - your profile is set to a low risk appetite."
     }
   },
   "symbols": {
@@ -131,5 +203,87 @@
     "title": "Page not found",
     "description": "The link does not exist or has been changed.",
     "backHome": "Back to home"
+  },
+  "watchlist": {
+    "add": "Add to watchlist",
+    "remove": "In watchlist",
+    "loginHint": "Sign in to save symbols to your watchlist"
+  },
+  "admin": {
+    "title": "System administration",
+    "subtitle": "Service health, queues, data and user roles.",
+    "tabs": {
+      "system": "System",
+      "users": "Users",
+      "stats": "Statistics"
+    },
+    "system": {
+      "checkedAt": "Updated {{time}} · refreshes every 10 seconds",
+      "ticksPerMinute": "Ticks saved / minute",
+      "latestTick": "Latest tick",
+      "liveClients": "Live viewers",
+      "liveTickers": "{{count}} symbols being watched",
+      "predictions": "Predictions in last hour",
+      "databaseSize": "Database size",
+      "backendStarted": "Backend started",
+      "queues": "RabbitMQ queues",
+      "queue": "Queue",
+      "messages": "Waiting",
+      "consumers": "Consumers",
+      "queueMissing": "Not declared yet",
+      "dlqWarning": "Has failed messages to review",
+      "backlogWarning": "Backing up, consumer too slow",
+      "symbols": "Symbol catalog",
+      "assetType": "Type",
+      "active": "Active",
+      "tracked": "Priced",
+      "up": "Up",
+      "down": "Not responding",
+      "yes": "Yes",
+      "no": "No",
+      "disabled": "Disabled",
+      "ssiStream": "SSI streaming",
+      "tradingTime": "In trading hours",
+      "noModel": "No model yet"
+    },
+    "users": {
+      "note": "Names and emails are read live from Entra (not stored in this system); hover a name to see its oid. Revoking a role only removes the permission here, it does not delete the Entra account.",
+      "empty": "No user has signed in yet.",
+      "entraOid": "Entra oid",
+      "roles": "Roles",
+      "watchlist": "Watchlist",
+      "actions": "Actions",
+      "you": "You",
+      "noRole": "No role",
+      "grant": "Grant {{role}}",
+      "revoke": "Revoke {{role}}",
+      "selfLock": "You cannot revoke your own admin role",
+      "name": "Name",
+      "noName": "Name unavailable",
+      "directoryOff": "Microsoft Graph is not configured (ENTRA_GRAPH_CLIENT_SECRET), so user names and emails cannot be shown.",
+      "directoryError": "Could not load names and emails from Entra: {{error}}"
+    },
+    "stats": {
+      "totalUsers": "Total users",
+      "profilesFound": "Profiles found in Entra",
+      "emailOptIn": "Email opt-in",
+      "age": "Age",
+      "gender": "Gender",
+      "market": "Market of interest",
+      "experience": "Investing experience",
+      "risk": "Risk appetite",
+      "city": "Province / city",
+      "unknown": "Not set",
+      "otherCities": "Other provinces",
+      "tooltip": "{{name}}: {{count}} users ({{percent}})",
+      "ageGroup": {
+        "under18": "Under 18",
+        "18-24": "18–24",
+        "25-34": "25–34",
+        "35-44": "35–44",
+        "45-54": "45–54",
+        "55+": "55+"
+      }
+    }
   }
 }

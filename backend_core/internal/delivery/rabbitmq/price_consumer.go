@@ -4,7 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hash/fnv"
 	"log"
+	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nguyentrongtuyen3101/backend_core/internal/infrastructure"
@@ -13,53 +17,115 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
+const (
+	statsInterval = time.Minute
+	workerBuffer  = 64
+)
+
+type priceJob struct {
+	delivery amqp.Delivery
+	input    processor.IngestPriceInput
+}
+
+// priceStats đếm trong 1 khoảng statsInterval, ghi 1 dòng log thay cho log từng tick (vài trăm tick / giây
+// giờ cao điểm - log từng dòng tự nó đã làm chậm consumer).
+type priceStats struct {
+	processed, failed atomic.Int64
+	busyNanos         atomic.Int64
+}
+
 type PriceConsumer struct {
 	conn    *infrastructure.RabbitMQConn
 	usecase *processor.IngestPriceUsecase
 	queue   string
+	workers int
+	stats   priceStats
 }
 
-func NewPriceConsumer(conn *infrastructure.RabbitMQConn, uc *processor.IngestPriceUsecase, queue string) *PriceConsumer {
-	return &PriceConsumer{conn: conn, usecase: uc, queue: queue}
+// NewPriceConsumer: workers = số goroutine ghi DB song song. Tick được chia theo mã (cùng mã luôn vào cùng
+// worker) nên mỗi mã vẫn xử lý đúng thứ tự - 2 bản cập nhật của cùng 1 nến không bị ghi ngược.
+func NewPriceConsumer(conn *infrastructure.RabbitMQConn, uc *processor.IngestPriceUsecase, queue string, workers int) *PriceConsumer {
+	if workers < 1 {
+		workers = 1
+	}
+	return &PriceConsumer{conn: conn, usecase: uc, queue: queue, workers: workers}
 }
 
-// Start bắt đầu consume message từ queue, block cho tới khi context bị huỷ.
+// shardOf: worker của 1 mã (cố định theo tên mã).
+func shardOf(symbol string, workers int) int {
+	h := fnv.New32a()
+	h.Write([]byte(symbol))
+	return int(h.Sum32() % uint32(workers))
+}
+
+// Start bắt đầu consume message từ queue, block cho tới khi context bị huỷ (đợi các worker xử lý xong tick
+// đang cầm rồi mới trả về).
 func (c *PriceConsumer) Start(ctx context.Context) error {
 	msgs, err := c.conn.Channel.Consume(c.queue, "", false, false, false, false, nil)
 	if err != nil {
 		return err
 	}
+	log.Printf("👂 Bắt đầu consume queue: %s (%d worker)", c.queue, c.workers)
+
+	jobs := make([]chan priceJob, c.workers)
+	var wg sync.WaitGroup
+	for i := range jobs {
+		jobs[i] = make(chan priceJob, workerBuffer)
+		wg.Add(1)
+		go func(in <-chan priceJob) {
+			defer wg.Done()
+			for job := range in {
+				c.process(ctx, job)
+			}
+		}(jobs[i])
+	}
+	defer func() {
+		for _, ch := range jobs {
+			close(ch)
+		}
+		wg.Wait()
+	}()
+
+	ticker := time.NewTicker(statsInterval)
+	defer ticker.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-ticker.C:
+			c.logStats()
 		case d, ok := <-msgs:
 			if !ok {
+				log.Println("⚠️ Channel message giá đã đóng")
 				return nil
 			}
-			c.handleDelivery(ctx, d)
+			input, ok := decodePrice(d)
+			if !ok {
+				continue
+			}
+			jobs[shardOf(input.Symbol, c.workers)] <- priceJob{delivery: d, input: input}
 		}
 	}
 }
 
-func (c *PriceConsumer) handleDelivery(ctx context.Context, d amqp.Delivery) {
-
+// decodePrice đọc message; sai định dạng thì Nack (vào DLQ) và trả về false.
+func decodePrice(d amqp.Delivery) (processor.IngestPriceInput, bool) {
 	var dto PriceMessageDTO
 	if err := json.Unmarshal(d.Body, &dto); err != nil {
 		log.Printf("❌ Lỗi parse JSON, loại bỏ message: %v", err)
 		d.Nack(false, false)
-		return
+		return processor.IngestPriceInput{}, false
 	}
 
 	recordedAt, err := time.Parse(time.RFC3339, dto.RecordedAt)
 	if err != nil {
 		log.Printf("❌ recorded_at sai định dạng cho symbol %s: %v", dto.Symbol, err)
 		d.Nack(false, false)
-		return
+		return processor.IngestPriceInput{}, false
 	}
 
-	input := processor.IngestPriceInput{
+	return processor.IngestPriceInput{
 		Symbol:     dto.Symbol,
 		Price:      dto.Price,
 		Open:       dto.Open,
@@ -68,19 +134,58 @@ func (c *PriceConsumer) handleDelivery(ctx context.Context, d amqp.Delivery) {
 		Volume:     dto.Volume,
 		Source:     dto.Source,
 		RecordedAt: recordedAt,
-	}
+	}, true
+}
 
-	if err := c.usecase.Handle(ctx, input); err != nil {
+func (c *PriceConsumer) process(ctx context.Context, job priceJob) {
+	started := time.Now()
+	err := c.usecase.Handle(ctx, job.input)
+	c.stats.busyNanos.Add(int64(time.Since(started)))
+
+	if err != nil {
+		c.stats.failed.Add(1)
 		// Lỗi hạ tầng (DB chập chờn) có thể tự hết -> requeue đúng 1 lần.
 		// Lỗi dữ liệu (symbol chưa đăng ký, giá sai) thử lại vô ích -> Nack thẳng, RabbitMQ chuyển vào DLQ.
-		requeue := isTransient(err) && !d.Redelivered
-		log.Printf("⚠️ Lỗi xử lý tick %s (requeue=%t): %v", dto.Symbol, requeue, err)
-		d.Nack(false, requeue)
+		requeue := isTransient(err) && !job.delivery.Redelivered
+		log.Printf("⚠️ Lỗi xử lý tick %s (requeue=%t): %v", job.input.Symbol, requeue, err)
+		job.delivery.Nack(false, requeue)
+		return
+	}
+	c.stats.processed.Add(1)
+	job.delivery.Ack(false)
+}
+
+// logStats: số tick đã lưu / lỗi trong phút qua, thời gian xử lý trung bình và số message còn tồn trong queue
+// (tồn tăng dần qua các phút = backend ghi không kịp).
+func (c *PriceConsumer) logStats() {
+	processed := c.stats.processed.Swap(0)
+	failed := c.stats.failed.Swap(0)
+	busy := time.Duration(c.stats.busyNanos.Swap(0))
+	if processed+failed == 0 {
 		return
 	}
 
-	d.Ack(false)
-	log.Printf("✅ Đã lưu tick %s: %.2f", dto.Symbol, dto.Price)
+	backlog := "?"
+	if n, err := c.queueDepth(); err == nil {
+		backlog = strconv.Itoa(n)
+	}
+	log.Printf("📥 %s qua: lưu %d tick (%.0f/giây), lỗi %d, xử lý TB %s/tick, tồn trong queue: %s",
+		statsInterval, processed, float64(processed)/statsInterval.Seconds(), failed,
+		(busy / time.Duration(processed+failed)).Round(10*time.Microsecond), backlog)
+}
+
+// queueDepth hỏi số message chờ trên channel riêng (không dùng chung channel đang consume / ack).
+func (c *PriceConsumer) queueDepth() (int, error) {
+	ch, err := c.conn.Conn.Channel()
+	if err != nil {
+		return 0, err
+	}
+	defer ch.Close()
+	q, err := ch.QueueDeclarePassive(c.queue, true, false, false, false, nil)
+	if err != nil {
+		return 0, err
+	}
+	return q.Messages, nil
 }
 
 func isTransient(err error) bool {

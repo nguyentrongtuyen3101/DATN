@@ -10,7 +10,16 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MarketStatus, TickerCard } from '@/features/market'
-import { SymbolTable, useSymbols, type AssetType, type MarketSymbol } from '@/features/symbols'
+import {
+  SymbolTable,
+  useSymbols,
+  useTopSymbols,
+  type AssetType,
+  type MarketSymbol,
+} from '@/features/symbols'
+import { useCurrentUser } from '@/features/auth'
+import { useProfile } from '@/features/profile'
+import { useWatchlist } from '@/features/watchlist'
 import { cn } from '@/lib/utils'
 
 // ~1800 cổ phiếu đã tải về trong 1 request; dựng hết 1 lần thì bảng nặng -> hiện dần theo cuộn
@@ -22,12 +31,14 @@ const FEATURED_INDICES = ['VNINDEX', 'VN30', 'HNXIndex', 'HNXUpcomIndex']
 
 // Số coin hiện thành thẻ: top theo khối lượng 24h (hệ thống lấy giá mọi cặp, trang chủ chỉ hiện top)
 const TOP_CRYPTO = 10
+// Số cổ phiếu nổi bật: top theo giá trị giao dịch phiên gần nhất
+const TOP_STOCKS = 10
 
 const ASSET_TYPES: AssetType[] = ['stock', 'crypto', 'index']
 
 // Tab + từ khoá của bảng mã lưu trên URL (?tab=crypto&q=btc): vào chi tiết 1 mã rồi quay lại vẫn đúng tab
-const parseAssetType = (value: string | null): AssetType =>
-  ASSET_TYPES.find((type) => type === value) ?? 'stock'
+const parseAssetType = (value: string | null, fallback: AssetType): AssetType =>
+  ASSET_TYPES.find((type) => type === value) ?? fallback
 
 // Số dòng bảng mã đã hiện lần cuối, giữ trong bộ nhớ suốt phiên dùng app: quay lại trang chủ thì bảng còn
 // đủ dòng như lúc rời đi, khôi phục vị trí cuộn mới tới đúng chỗ
@@ -52,6 +63,17 @@ function pickTickers(symbols: MarketSymbol[], featured?: string[], top = TOP_CRY
 
 export function HomePage() {
   const { t } = useTranslation()
+  const { hasRole } = useCurrentUser()
+  // Người dùng chọn quan tâm tiền mã hoá (hồ sơ trên Entra) -> crypto lên đầu, bảng mã mở sẵn tab Crypto
+  const profile = useProfile(hasRole('user'))
+  const cryptoFirst = profile.data?.investmentMarket === 'crypto'
+  const cryptoSection = (
+    <TickerSection
+      title={t('market.sections.crypto')}
+      assetType="crypto"
+      gridClassName="lg:grid-cols-5"
+    />
+  )
 
   return (
     <div className="space-y-8">
@@ -63,18 +85,17 @@ export function HomePage() {
         <MarketStatus />
       </div>
 
+      <WatchlistSection />
+      {cryptoFirst && cryptoSection}
       <TickerSection
         title={t('market.sections.index')}
         assetType="index"
         featured={FEATURED_INDICES}
         gridClassName="lg:grid-cols-4"
       />
-      <TickerSection
-        title={t('market.sections.crypto')}
-        assetType="crypto"
-        gridClassName="lg:grid-cols-5"
-      />
-      <SymbolBrowser />
+      <TopStocksSection />
+      {!cryptoFirst && cryptoSection}
+      <SymbolBrowser defaultTab={cryptoFirst ? 'crypto' : 'stock'} />
     </div>
   )
 }
@@ -121,10 +142,73 @@ function TickerSection({
   )
 }
 
-function SymbolBrowser() {
+/** Cổ phiếu có giá trị giao dịch lớn nhất phiên gần nhất; chưa có dữ liệu phiên nào thì ẩn mục này. */
+function TopStocksSection() {
+  const { t } = useTranslation()
+  const { data = [], isPending, error } = useTopSymbols('stock', TOP_STOCKS)
+  if (!isPending && !error && data.length === 0) return null
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+          {t('market.sections.topStocks')}
+        </h2>
+        <span className="text-muted-foreground text-xs">{t('market.sections.topStocksHint')}</span>
+      </div>
+      {error ? (
+        <ErrorState error={error} />
+      ) : (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          {isPending
+            ? Array.from({ length: TOP_STOCKS }, (_, i) => (
+                <Skeleton key={i} className="h-[178px] rounded-xl" />
+              ))
+            : data.map((s) => (
+                <TickerCard
+                  key={s.ticker}
+                  ticker={s.ticker}
+                  name={s.name}
+                  assetType={s.assetType}
+                  exchange={s.exchange}
+                />
+              ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Mã yêu thích của người dùng đã đăng nhập; Guest hoặc danh sách rỗng thì không hiện mục này. */
+function WatchlistSection() {
+  const { t } = useTranslation()
+  const { data: watchlist = [] } = useWatchlist()
+  if (watchlist.length === 0) return null
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+        {t('market.sections.watchlist')}
+      </h2>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {watchlist.map((s) => (
+          <TickerCard
+            key={s.ticker}
+            ticker={s.ticker}
+            name={s.name}
+            assetType={s.assetType}
+            exchange={s.exchange}
+          />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function SymbolBrowser({ defaultTab }: { defaultTab: AssetType }) {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const assetType = parseAssetType(searchParams.get('tab'))
+  const assetType = parseAssetType(searchParams.get('tab'), defaultTab)
   const keyword = searchParams.get('q') ?? ''
   const deferredKeyword = useDeferredValue(keyword)
   // replace: đổi tab / gõ tìm kiếm không tạo thêm mục lịch sử, nút Back vẫn về trang trước đó
@@ -175,7 +259,7 @@ function SymbolBrowser() {
         <div className="flex flex-col gap-2 sm:flex-row">
           <Tabs
             value={assetType}
-            onValueChange={(v) => updateParams({ tab: v === 'stock' ? '' : v })}
+            onValueChange={(v) => updateParams({ tab: v === defaultTab ? '' : v })}
           >
             <TabsList>
               {ASSET_TYPES.map((type) => (

@@ -34,6 +34,9 @@ type SymbolSyncResult struct {
 type SymbolRepository interface {
 	FindByTicker(ctx context.Context, ticker string) (*Symbol, error)
 	FindAllActive(ctx context.Context) ([]Symbol, error)
+	// TopByTradingValue: mã đang lấy giá có giá trị giao dịch (giá đóng x khối lượng của nến ngày) lớn nhất
+	// trong phiên gần nhất có dữ liệu (trong 7 ngày qua), lớn -> nhỏ.
+	TopByTradingValue(ctx context.Context, assetType string, limit int) ([]Symbol, error)
 	Create(ctx context.Context, s *Symbol) error
 	CountActive(ctx context.Context, assetType string) (int64, error)
 

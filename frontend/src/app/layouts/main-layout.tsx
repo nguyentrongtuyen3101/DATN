@@ -1,14 +1,20 @@
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, ScrollRestoration } from 'react-router'
 
-import { AccountMenu } from '@/features/auth'
+import { AccountMenu, useCurrentUser } from '@/features/auth'
 import { LanguageSwitcher, ThemeToggle } from '@/features/preferences'
 import { cn } from '@/lib/utils'
 
-const navItems = [{ to: '/', labelKey: 'app.nav.market' }] as const
+const navItems = [
+  { to: '/', labelKey: 'app.nav.market', adminOnly: false },
+  { to: '/admin', labelKey: 'app.nav.admin', adminOnly: true },
+] as const
 
 export function MainLayout() {
   const { t } = useTranslation()
+  const { roles } = useCurrentUser()
+  // Link quản trị chỉ hiện với admin (route /admin vẫn tự kiểm tra quyền)
+  const visibleNav = navItems.filter((item) => !item.adminOnly || roles.includes('admin'))
 
   return (
     <div className="bg-background min-h-svh">
@@ -17,11 +23,7 @@ export function MainLayout() {
           <NavLink to="/" className="flex shrink-0 items-center gap-2.5">
             {/* object-fill: kéo giãn ảnh vừa đúng khung (chấp nhận méo nếu tỉ lệ khác khung) */}
             <span className="flex size-10 overflow-hidden rounded-xl bg-[#c8102e] shadow-sm">
-              <img
-                src="/logo.jpeg"
-                alt={t('app.logoAlt')}
-                className="size-full object-fill"
-              />
+              <img src="/logo.jpeg" alt={t('app.logoAlt')} className="size-full object-fill" />
             </span>
             <span className="hidden text-[17px] font-semibold tracking-tight min-[420px]:inline">
               {t('app.brandPrefix')}
@@ -30,7 +32,7 @@ export function MainLayout() {
           </NavLink>
 
           <nav className="flex flex-1 items-center gap-1">
-            {navItems.map((item) => (
+            {visibleNav.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

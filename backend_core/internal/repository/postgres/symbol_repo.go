@@ -145,3 +145,34 @@ func (r *symbolRepository) SyncBatch(ctx context.Context, symbols []domain.Symbo
 	}
 	return result, nil
 }
+
+func (r *symbolRepository) TopByTradingValue(ctx context.Context, assetType string, limit int) ([]domain.Symbol, error) {
+	// Phiên gần nhất = nến ngày mới nhất của loại tài sản này (cuối tuần / ngày lễ vẫn ra phiên trước đó)
+	rows, err := r.pool.Query(ctx, `
+		WITH latest AS (
+			SELECT max(c.open_time) AS day
+			FROM candles c JOIN symbols s ON s.id = c.symbol_id
+			WHERE s.asset_type = $1 AND c.timeframe = '1d' AND c.open_time > now() - interval '7 days'
+		)
+		SELECT s.id, s.ticker, s.name, s.asset_type, COALESCE(s.exchange, ''), s.is_active, s.is_tracked, s.volume_rank
+		FROM candles c
+		JOIN symbols s ON s.id = c.symbol_id
+		JOIN latest ON c.open_time = latest.day
+		WHERE s.asset_type = $1 AND s.is_active AND s.is_tracked AND c.timeframe = '1d'
+		ORDER BY c.close_price * COALESCE(c.volume, 0) DESC, s.ticker
+		LIMIT $2`, assetType, limit)
+	if err != nil {
+		return nil, fmt.Errorf("lỗi query top %s theo giá trị giao dịch: %w", assetType, err)
+	}
+	defer rows.Close()
+
+	var symbols []domain.Symbol
+	for rows.Next() {
+		var s domain.Symbol
+		if err := rows.Scan(&s.ID, &s.Ticker, &s.Name, &s.AssetType, &s.Exchange, &s.IsActive, &s.IsTracked, &s.VolumeRank); err != nil {
+			return nil, fmt.Errorf("lỗi scan symbol: %w", err)
+		}
+		symbols = append(symbols, s)
+	}
+	return symbols, rows.Err()
+}

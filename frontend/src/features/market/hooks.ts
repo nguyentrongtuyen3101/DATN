@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 
 import { ApiError } from '@/lib/http'
 
-import { getCandles, getIndicator, getLatestPrice } from './api'
+import { getCandles, getIndicator, getLatestPrice, getPredictions } from './api'
 import { subscribeLivePrice } from './live-feed'
 import type { IndicatorType, LatestPrice, Timeframe } from './types'
 
@@ -14,6 +14,7 @@ export const marketKeys = {
     [...marketKeys.all, 'candles', ticker, timeframe, limit] as const,
   indicator: (ticker: string, type: IndicatorType, timeframe: Timeframe, limit: number) =>
     [...marketKeys.all, 'indicator', ticker, type, timeframe, limit] as const,
+  predictions: (ticker: string) => [...marketKeys.all, 'predictions', ticker] as const,
 }
 
 /**
@@ -76,6 +77,17 @@ export function useIndicator(
     queryFn: () => getIndicator(ticker, type, timeframe, limit),
     enabled,
     // Cùng nhịp với nến để 2 bên không lệch nhau
+    refetchInterval: 60_000,
+  })
+}
+
+/** Dự đoán giá của ML service; enabled = false khi người dùng chưa đăng nhập. */
+export function usePredictions(ticker: string, enabled: boolean) {
+  return useQuery({
+    queryKey: marketKeys.predictions(ticker),
+    queryFn: () => getPredictions(ticker),
+    enabled,
+    // ML service dự đoán mỗi khi có nến 5 phút mới
     refetchInterval: 60_000,
   })
 }

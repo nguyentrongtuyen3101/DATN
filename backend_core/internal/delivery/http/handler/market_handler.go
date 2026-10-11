@@ -12,12 +12,14 @@ import (
 	"github.com/nguyentrongtuyen3101/backend_core/pkg/apperror"
 )
 
-// MarketHandler phục vụ các API đọc dữ liệu thị trường: symbol, giá, nến, chỉ báo kỹ thuật.
+// MarketHandler phục vụ các API đọc dữ liệu thị trường: symbol, giá, nến, chỉ báo kỹ thuật, dự đoán.
 type MarketHandler struct {
 	listSymbols    *market.ListSymbolsUsecase
 	getLatestPrice *market.GetLatestPriceUsecase
 	getCandles     *market.GetCandlesUsecase
 	calcIndicator  *analytics.CalculateIndicatorUsecase
+	getPredictions *market.GetPredictionsUsecase
+	topSymbols     *market.TopSymbolsUsecase
 }
 
 func NewMarketHandler(
@@ -25,12 +27,16 @@ func NewMarketHandler(
 	getLatestPrice *market.GetLatestPriceUsecase,
 	getCandles *market.GetCandlesUsecase,
 	calcIndicator *analytics.CalculateIndicatorUsecase,
+	getPredictions *market.GetPredictionsUsecase,
+	topSymbols *market.TopSymbolsUsecase,
 ) *MarketHandler {
 	return &MarketHandler{
 		listSymbols:    listSymbols,
 		getLatestPrice: getLatestPrice,
 		getCandles:     getCandles,
 		calcIndicator:  calcIndicator,
+		getPredictions: getPredictions,
+		topSymbols:     topSymbols,
 	}
 }
 
@@ -134,6 +140,53 @@ func (h *MarketHandler) GetIndicator(c *gin.Context) {
 	}
 	for _, p := range points {
 		data.Points = append(data.Points, toIndicatorPointResponse(p))
+	}
+	response.Success(c, http.StatusOK, "", data)
+}
+
+// TopSymbols - GET /api/v1/symbols/top?asset_type=stock&n=10
+// Mã có giá trị giao dịch lớn nhất phiên gần nhất, lớn -> nhỏ.
+func (h *MarketHandler) TopSymbols(c *gin.Context) {
+	var fieldErrs []apperror.FieldError
+	limit := parseIntQuery(c, "n", &fieldErrs)
+	if len(fieldErrs) > 0 {
+		response.HandleError(c, apperror.Validation("Tham số không hợp lệ", fieldErrs))
+		return
+	}
+	symbols, err := h.topSymbols.Handle(c.Request.Context(), market.TopSymbolsInput{
+		AssetType: c.DefaultQuery("asset_type", "stock"), Limit: limit,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	data := make([]SymbolResponse, 0, len(symbols))
+	for _, s := range symbols {
+		data = append(data, toSymbolResponse(s))
+	}
+	response.Success(c, http.StatusOK, "", data)
+}
+
+// GetPredictions - GET /api/v1/predictions/:symbol?hours=24
+// Dự đoán của ML service có thời điểm từ (bây giờ - hours) trở đi, gồm cả dự đoán đã tới hạn để so với giá thật.
+func (h *MarketHandler) GetPredictions(c *gin.Context) {
+	var fieldErrs []apperror.FieldError
+	hours := parseIntQuery(c, "hours", &fieldErrs)
+	if len(fieldErrs) > 0 {
+		response.HandleError(c, apperror.Validation("Tham số không hợp lệ", fieldErrs))
+		return
+	}
+
+	ticker := c.Param("symbol")
+	predictions, err := h.getPredictions.Handle(c.Request.Context(), market.GetPredictionsInput{Ticker: ticker, Hours: hours})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	data := PredictionListResponse{Ticker: ticker, Predictions: make([]PredictionResponse, 0, len(predictions))}
+	for _, p := range predictions {
+		data.Predictions = append(data.Predictions, toPredictionResponse(p))
 	}
 	response.Success(c, http.StatusOK, "", data)
 }

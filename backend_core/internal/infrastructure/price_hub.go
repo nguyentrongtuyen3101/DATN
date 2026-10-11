@@ -29,6 +29,19 @@ func NewPriceHub() *PriceHub {
 	return &PriceHub{subs: make(map[string]map[*subscriber]struct{})}
 }
 
+// Stats: số client SSE đang kết nối và số mã đang có người nghe (trang trạng thái hệ thống).
+func (h *PriceHub) Stats() (clients, tickers int) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	seen := make(map[*subscriber]struct{})
+	for _, subs := range h.subs {
+		for s := range subs {
+			seen[s] = struct{}{}
+		}
+	}
+	return len(seen), len(h.subs)
+}
+
 // Subscribe nhận tick của các mã; gọi hàm trả về để huỷ. Kênh bị đóng khi huỷ hoặc khi hub đóng.
 func (h *PriceHub) Subscribe(tickers []string) (<-chan domain.PriceTick, func()) {
 	s := &subscriber{ch: make(chan domain.PriceTick, subscriberBuffer), tickers: tickers}

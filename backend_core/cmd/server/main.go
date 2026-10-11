@@ -19,12 +19,16 @@ import (
 	"github.com/nguyentrongtuyen3101/backend_core/internal/delivery/rabbitmq"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/domain"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/infrastructure"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/repository/cached"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/repository/postgres"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/admin"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/analytics"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/auth"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/maintenance"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/market"
 	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/processor"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/profile"
+	"github.com/nguyentrongtuyen3101/backend_core/internal/usecase/watchlist"
 )
 
 // httpShutdownTimeout: thời gian chờ các request đang xử lý hoàn tất khi tắt service.
@@ -50,7 +54,8 @@ func main() {
 	}
 	defer rmqConn.Close()
 
-	symbolRepo := postgres.NewSymbolRepository(pgPool)
+	// Đệm tra mã trong RAM: mỗi tick giá đều tra mã, đồng bộ danh mục thì tự xoá đệm
+	symbolRepo := cached.NewSymbolRepository(postgres.NewSymbolRepository(pgPool), 5*time.Minute)
 	priceRepo := postgres.NewPriceRepository(pgPool)
 	candleRepo := postgres.NewCandleRepository(pgPool)
 	principalRepo := postgres.NewPrincipalRepository(pgPool)
@@ -67,6 +72,8 @@ func main() {
 		market.NewGetLatestPriceUsecase(symbolRepo, priceRepo),
 		market.NewGetCandlesUsecase(symbolRepo, candleRepo),
 		analytics.NewCalculateIndicatorUsecase(symbolRepo, candleRepo),
+		market.NewGetPredictionsUsecase(symbolRepo, postgres.NewPredictionRepository(pgPool)),
+		market.NewTopSymbolsUsecase(symbolRepo),
 	)
 	if cfg.App.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -75,16 +82,49 @@ func main() {
 		newTokenVerifier(ctx, cfg),
 		auth.NewResolvePrincipalUsecase(principalRepo, cfg.Entra.BootstrapAdminOIDs),
 	)
+	// Hồ sơ người dùng trên Entra (Graph). Gán interface chỉ khi có thật: *GraphDirectory nil bọc trong interface
+	// sẽ thành interface khác nil
+	var userDirectory domain.UserDirectory
+	var profileDirectory domain.ProfileDirectory
+	if graph := newGraphDirectory(cfg); graph != nil {
+		userDirectory, profileDirectory = graph, graph
+	}
+	principalAdminRepo := postgres.NewPrincipalAdminRepository(pgPool)
+
 	httpServer := &http.Server{
-		Addr:              ":" + cfg.App.Port,
-		Handler:           httpdelivery.NewRouter(marketHandler, handler.NewStreamHandler(priceHub), authenticate),
+		Addr: ":" + cfg.App.Port,
+		Handler: httpdelivery.NewRouter(
+			marketHandler,
+			handler.NewStreamHandler(priceHub),
+			handler.NewWatchlistHandler(watchlist.NewUsecase(symbolRepo, postgres.NewWatchlistRepository(pgPool))),
+			handler.NewAdminHandler(
+				admin.NewUsersUsecase(principalAdminRepo, userDirectory),
+				admin.NewSystemUsecase(
+					postgres.NewSystemStatsRepository(pgPool),
+					rmqConn,
+					[]string{
+						cfg.RabbitMQ.Queue, cfg.RabbitMQ.Queue + ".dlq",
+						cfg.RabbitMQ.QueueSymbolSync, cfg.RabbitMQ.QueueSymbolSync + ".dlq",
+						cfg.QueueML,
+					},
+					[]admin.ServiceProbe{
+						infrastructure.NewHTTPServiceProbe("Data Collector", cfg.DataCollectorURL),
+						infrastructure.NewHTTPServiceProbe("ML Service", cfg.MLServiceURL),
+					},
+					priceHub,
+				),
+				admin.NewStatsUsecase(principalAdminRepo, profileDirectory),
+			),
+			handler.NewProfileHandler(profile.NewUsecase(profileDirectory)),
+			authenticate,
+		),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Không đặt WriteTimeout: kết nối SSE mở lâu dài
 	}
 	// Shutdown chờ mọi kết nối kết thúc mà SSE không tự kết thúc -> đóng hub để các luồng SSE thoát
 	httpServer.RegisterOnShutdown(priceHub.Close)
 
-	priceConsumer := rabbitmq.NewPriceConsumer(rmqConn, ingestPriceUsecase, cfg.RabbitMQ.Queue)
+	priceConsumer := rabbitmq.NewPriceConsumer(rmqConn, ingestPriceUsecase, cfg.RabbitMQ.Queue, cfg.RabbitMQ.PriceWorkers)
 	symbolConsumer := rabbitmq.NewSymbolConsumer(rmqConn, syncSymbolsUsecase, cfg.RabbitMQ.QueueSymbolSync)
 
 	// Job gộp nến chạy theo lịch, dùng chung ctx: khi shutdown, query đang chạy bị huỷ theo ctx.
@@ -195,4 +235,17 @@ func retentionPolicy(rc config.RetentionConfig) maintenance.RetentionPolicy {
 			domain.Timeframe5m.Name: days(rc.Candles5mDays),
 		},
 	}
+}
+
+// newGraphDirectory trả về nil (không có tên / email / hồ sơ người dùng) khi chưa cấu hình ENTRA_GRAPH_CLIENT_SECRET.
+func newGraphDirectory(cfg *config.Config) *infrastructure.GraphDirectory {
+	e := cfg.Entra
+	if e.GraphClientSecret == "" || e.GraphClientID == "" || e.GraphTenantID == "" {
+		log.Println("⚠️  Chưa cấu hình ENTRA_GRAPH_CLIENT_SECRET: không có tên / email / hồ sơ người dùng")
+		return nil
+	}
+	if e.ExtensionsAppID == "" {
+		log.Println("⚠️  Chưa cấu hình ENTRA_EXTENSIONS_APP_ID: hồ sơ chỉ có tên, email, tỉnh/thành")
+	}
+	return infrastructure.NewGraphDirectory(e.GraphTenantID, e.GraphClientID, e.GraphClientSecret, e.ExtensionsAppID)
 }

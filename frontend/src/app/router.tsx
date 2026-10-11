@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router'
 
 import { RequireRole } from '@/features/auth'
 import { AccountPage } from '@/pages/account-page'
+import { AdminPage } from '@/pages/admin-page'
 import { ErrorPage } from '@/pages/error-page'
 import { HomePage } from '@/pages/home-page'
 import { NotFoundPage } from '@/pages/not-found-page'
@@ -23,6 +24,14 @@ export const router = createBrowserRouter([
         element: (
           <RequireRole role="user">
             <AccountPage />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'admin',
+        element: (
+          <RequireRole role="admin">
+            <AdminPage />
           </RequireRole>
         ),
       },

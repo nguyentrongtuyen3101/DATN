@@ -50,3 +50,17 @@ export type IndicatorResponse = {
   type: IndicatorType
   points: IndicatorPoint[]
 }
+
+// Khớp handler.PredictionResponse - dự đoán của ML service (XGBoost, mỗi loại tài sản 1 mô hình)
+export type Prediction = {
+  modelName: string // vd xgb-crypto-20261011T020000
+  targetTime: string // thời điểm giá được dự đoán
+  predictedPrice: number
+  confidence: number | null // tỉ lệ đoán đúng chiều khi kiểm tra walk-forward (0-1)
+  createdAt: string
+}
+
+export type PredictionList = {
+  ticker: string
+  predictions: Prediction[]
+}

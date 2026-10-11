@@ -13,9 +13,16 @@ import (
 // NewRouter khai báo toàn bộ route HTTP của Backend Core.
 // authenticate (middleware.Authenticate) gắn người dùng vào request nếu có token; quyền từng nhóm route:
 //   - Guest (không cần đăng nhập): danh sách mã, giá, nến, luồng giá realtime
-//   - User: chỉ báo kỹ thuật, thông tin cá nhân
-//   - Admin: nhóm /api/v1/admin (thêm khi có chức năng quản trị)
-func NewRouter(market *handler.MarketHandler, stream *handler.StreamHandler, authenticate gin.HandlerFunc) *gin.Engine {
+//   - User: chỉ báo kỹ thuật, dự đoán giá (ML), danh sách yêu thích, hồ sơ cá nhân (lưu trên Entra)
+//   - Admin: nhóm /api/v1/admin - quản lý người dùng / role, trạng thái hệ thống
+func NewRouter(
+	market *handler.MarketHandler,
+	stream *handler.StreamHandler,
+	watchlist *handler.WatchlistHandler,
+	adminHandler *handler.AdminHandler,
+	profileHandler *handler.ProfileHandler,
+	authenticate gin.HandlerFunc,
+) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Logger(), middleware.RecoveryMiddleware())
 
@@ -24,6 +31,7 @@ func NewRouter(market *handler.MarketHandler, stream *handler.StreamHandler, aut
 	v1 := r.Group("/api/v1", authenticate)
 	{
 		v1.GET("/symbols", market.ListSymbols)
+		v1.GET("/symbols/top", market.TopSymbols)
 		v1.GET("/prices/:symbol", market.GetLatestPrice)
 		v1.GET("/candles/:symbol", market.GetCandles)
 		// Giá realtime (SSE) - công khai như /prices
@@ -34,6 +42,21 @@ func NewRouter(market *handler.MarketHandler, stream *handler.StreamHandler, aut
 	{
 		user.GET("/me", handler.Me)
 		user.GET("/indicators/:symbol", market.GetIndicator)
+		user.GET("/predictions/:symbol", market.GetPredictions)
+		user.GET("/me/watchlist", watchlist.List)
+		user.PUT("/me/watchlist/:symbol", watchlist.Add)
+		user.DELETE("/me/watchlist/:symbol", watchlist.Remove)
+		user.GET("/me/profile", profileHandler.Get)
+		user.PATCH("/me/profile", profileHandler.Update)
+	}
+
+	adminGroup := v1.Group("/admin", middleware.RequireRole(domain.RoleAdmin))
+	{
+		adminGroup.GET("/users", adminHandler.ListUsers)
+		adminGroup.PUT("/users/:id/roles/:role", adminHandler.GrantRole)
+		adminGroup.DELETE("/users/:id/roles/:role", adminHandler.RevokeRole)
+		adminGroup.GET("/system", adminHandler.SystemStatus)
+		adminGroup.GET("/user-stats", adminHandler.UserStats)
 	}
 
 	r.NoRoute(func(c *gin.Context) {

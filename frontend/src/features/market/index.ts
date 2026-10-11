@@ -3,7 +3,15 @@ export { MarketStatus } from './components/market-status'
 export { PriceChange } from './components/price-change'
 export { Sparkline } from './components/sparkline'
 export { TickerCard } from './components/ticker-card'
-export { marketKeys, useCandles, useIndicator, useLatestPrice, useLivePrice } from './hooks'
+export {
+  marketKeys,
+  useCandles,
+  useIndicator,
+  useLatestPrice,
+  useLivePrice,
+  usePredictions,
+} from './hooks'
+export { PredictionCard } from './components/prediction-card'
 export {
   computeChange,
   formatPercent,
@@ -18,6 +26,7 @@ export type {
   Candle,
   IndicatorType,
   LatestPrice,
+  Prediction,
   PriceChange as PriceChangeValue,
   Timeframe,
 } from './types'

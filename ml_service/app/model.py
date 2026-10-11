@@ -1,0 +1,219 @@
+"""
+Train XGBoost + đánh giá walk-forward + lưu / nạp mô hình.
+
+Walk-forward: chia theo THỜI GIAN, không trộn ngẫu nhiên (trộn thì mô hình "nhìn thấy tương lai", điểm cao
+giả). Mỗi lượt train trên quá khứ, kiểm tra trên đoạn kế tiếp; bỏ một khoảng đệm = horizon nến giữa 2 phần
+vì nhãn của những nến cuối tập train đã chứa giá thuộc tập kiểm tra.
+"""
+
+import json
+import logging
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import xgboost as xgb
+
+log = logging.getLogger(__name__)
+
+XGB_PARAMS = dict(
+    n_estimators=600,
+    max_depth=5,
+    learning_rate=0.05,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    min_child_weight=20,
+    reg_lambda=1.0,
+    tree_method="hist",
+    objective="reg:squarederror",
+)
+EARLY_STOPPING_ROUNDS = 50
+# Return có đuôi rất dài (tin tức, pump / dump) -> cắt nhãn ở phân vị 0,5% / 99,5% khi train cho mô hình
+# không bị vài điểm cực đoan kéo lệch
+TARGET_CLIP_QUANTILE = 0.005
+# Mô hình mới kém hơn mô hình đang dùng quá mức này (theo skill) thì không thay, trừ khi train với --force
+PROMOTE_TOLERANCE = 0.02
+KEEP_VERSIONS = 2
+
+
+def regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
+    """
+    mae / rmse: sai số return dự đoán; dir_acc: tỉ lệ đoán đúng chiều tăng / giảm (bỏ mẫu đứng giá);
+    mae_naive: sai số của cách đoán "giá không đổi"; skill = 1 - mae / mae_naive (> 0 là tốt hơn đoán bừa
+    "không đổi"); corr: tương quan giữa dự đoán và thực tế.
+    """
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+    err = y_pred - y_true
+    mae = float(np.mean(np.abs(err)))
+    mae_naive = float(np.mean(np.abs(y_true)))
+    moving = y_true != 0
+    dir_acc = float(np.mean(np.sign(y_pred[moving]) == np.sign(y_true[moving]))) if moving.any() else float("nan")
+    corr = float(np.corrcoef(y_pred, y_true)[0, 1]) if len(y_true) > 2 and np.std(y_pred) > 0 else float("nan")
+    return {
+        "n": int(len(y_true)),
+        "mae": mae,
+        "rmse": float(np.sqrt(np.mean(err**2))),
+        "mae_naive": mae_naive,
+        "skill": 1 - mae / mae_naive if mae_naive > 0 else float("nan"),
+        "dir_acc": dir_acc,
+        "corr": corr,
+    }
+
+
+def _clip_target(y: pd.Series) -> pd.Series:
+    lo, hi = y.quantile([TARGET_CLIP_QUANTILE, 1 - TARGET_CLIP_QUANTILE])
+    return y.clip(lo, hi)
+
+
+def _fit(X: pd.DataFrame, y: pd.Series, times: pd.Series, n_jobs: int, n_estimators: int | None = None):
+    """
+    n_estimators = None: tách 15% cuối (theo thời gian) làm tập dừng sớm, trả về (model, số cây tốt nhất).
+    Có n_estimators: train đúng chừng đó cây trên toàn bộ dữ liệu.
+    """
+    y = _clip_target(y)
+    if n_estimators is not None:
+        model = xgb.XGBRegressor(**{**XGB_PARAMS, "n_estimators": n_estimators}, n_jobs=n_jobs)
+        model.fit(X, y, verbose=False)
+        return model, n_estimators
+
+    cut = times.quantile(0.85)
+    fit_mask = (times < cut).to_numpy()
+    model = xgb.XGBRegressor(**XGB_PARAMS, n_jobs=n_jobs, early_stopping_rounds=EARLY_STOPPING_ROUNDS)
+    model.fit(X[fit_mask], y[fit_mask], eval_set=[(X[~fit_mask], y[~fit_mask])], verbose=False)
+    return model, int(model.best_iteration) + 1
+
+
+def walk_forward(
+    data: pd.DataFrame, features: list[str], horizon: int, n_folds: int = 4, n_jobs: int = 2
+) -> tuple[list[dict], list[int]]:
+    """
+    Nửa đầu dữ liệu (theo thời gian) chỉ dùng để train; nửa sau chia n_folds đoạn kiểm tra liên tiếp, mỗi
+    đoạn được kiểm tra bằng mô hình train trên toàn bộ dữ liệu trước nó (trừ khoảng đệm horizon mốc thời gian).
+    Trả về (chỉ số từng lượt, số cây tốt nhất từng lượt).
+    """
+    times = np.sort(data["open_time"].unique())
+    edges = np.linspace(len(times) // 2, len(times), n_folds + 1).astype(int)
+    folds, best_iterations = [], []
+
+    for i in range(n_folds):
+        test_lo, test_hi = edges[i], edges[i + 1]
+        train_hi = test_lo - horizon
+        if train_hi <= 0 or test_hi <= test_lo:
+            continue
+        train = data[data["open_time"] < times[train_hi]]
+        test_mask = data["open_time"] >= times[test_lo]
+        if test_hi < len(times):
+            test_mask &= data["open_time"] < times[test_hi]
+        test = data[test_mask]
+        if len(train) < 200 or test.empty:
+            continue
+
+        model, best = _fit(train[features], train["target"], train["open_time"], n_jobs)
+        metrics = regression_metrics(test["target"], model.predict(test[features]))
+        metrics.update(
+            fold=i + 1,
+            train_rows=int(len(train)),
+            test_from=str(pd.Timestamp(times[test_lo])),
+            test_to=str(pd.Timestamp(times[test_hi - 1])),
+            n_estimators=best,
+        )
+        log.info(
+            "  lượt %d: train %d dòng, kiểm tra %d dòng -> dir_acc %.3f, skill %.4f",
+            i + 1, len(train), len(test), metrics["dir_acc"], metrics["skill"],
+        )
+        folds.append(metrics)
+        best_iterations.append(best)
+    return folds, best_iterations
+
+
+def summarize(folds: list[dict]) -> dict:
+    """Trung bình các lượt, có trọng số theo số mẫu kiểm tra."""
+    if not folds:
+        return {}
+    weights = np.array([f["n"] for f in folds], dtype=float)
+    keys = ["mae", "rmse", "mae_naive", "skill", "dir_acc", "corr"]
+    out = {"n": int(weights.sum()), "folds": len(folds)}
+    for k in keys:
+        values = np.array([f[k] for f in folds], dtype=float)
+        ok = ~np.isnan(values)
+        out[k] = float(np.average(values[ok], weights=weights[ok])) if ok.any() else float("nan")
+    return out
+
+
+def fit_final(data: pd.DataFrame, features: list[str], best_iterations: list[int], n_jobs: int):
+    """Mô hình dùng thật: train trên toàn bộ dữ liệu, số cây = trung vị số cây tốt nhất của các lượt (+10%)."""
+    n_estimators = int(np.median(best_iterations) * 1.1) + 1 if best_iterations else 200
+    model, _ = _fit(data[features], data["target"], data["open_time"], n_jobs, n_estimators=n_estimators)
+    return model, n_estimators
+
+
+class ModelRegistry:
+    """
+    models/<loại tài sản>/<phiên bản>/{model.json, meta.json} + models/<loại>/current.json trỏ tới phiên bản
+    đang dùng. Lưu bằng định dạng JSON của XGBoost (an toàn, không chạy code khi nạp như pickle).
+    """
+
+    def __init__(self, root: str | Path):
+        self.root = Path(root)
+
+    def _asset_dir(self, asset: str) -> Path:
+        return self.root / asset
+
+    def current_meta(self, asset: str) -> dict | None:
+        pointer = self._asset_dir(asset) / "current.json"
+        if not pointer.exists():
+            return None
+        version = json.loads(pointer.read_text())["version"]
+        meta_path = self._asset_dir(asset) / version / "meta.json"
+        return json.loads(meta_path.read_text()) if meta_path.exists() else None
+
+    def load_current(self, asset: str) -> tuple[xgb.XGBRegressor, dict] | None:
+        meta = self.current_meta(asset)
+        if meta is None:
+            return None
+        model = xgb.XGBRegressor()
+        model.load_model(self._asset_dir(asset) / meta["version"] / "model.json")
+        return model, meta
+
+    def save(self, asset: str, model: xgb.XGBRegressor, meta: dict, force: bool = False) -> dict:
+        """Lưu phiên bản mới; chỉ đặt làm phiên bản đang dùng nếu không kém hơn bản cũ (hoặc force)."""
+        base = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+        version, n = base, 1
+        while (self._asset_dir(asset) / version).exists():  # 2 lần train trong cùng 1 giây
+            n += 1
+            version = f"{base}-{n}"
+        meta = {**meta, "version": version, "model_name": f"xgb-{asset}-{version}"}
+
+        current = self.current_meta(asset)
+        new_skill = meta["metrics"].get("skill", float("nan"))
+        old_skill = current["metrics"].get("skill", float("nan")) if current else float("nan")
+        worse = current is not None and not np.isnan(old_skill) and (
+            np.isnan(new_skill) or new_skill < old_skill - PROMOTE_TOLERANCE
+        )
+        meta["promoted"] = force or not worse
+        meta["previous_version"] = current["version"] if current else None
+
+        target = self._asset_dir(asset) / version
+        target.mkdir(parents=True, exist_ok=True)
+        model.save_model(target / "model.json")
+        (target / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+
+        if meta["promoted"]:
+            (self._asset_dir(asset) / "current.json").write_text(json.dumps({"version": version}))
+            self._prune(asset, keep={version, meta["previous_version"]})
+        else:
+            log.warning(
+                "Mô hình mới %s (skill %.4f) kém hơn bản đang dùng %s (skill %.4f): giữ bản cũ, dùng --force để thay",
+                version, new_skill, current["version"], old_skill,
+            )
+        return meta
+
+    def _prune(self, asset: str, keep: set):
+        """Giữ KEEP_VERSIONS phiên bản: bản đang dùng + bản trước đó (để quay lại nếu cần)."""
+        versions = sorted(p for p in self._asset_dir(asset).iterdir() if p.is_dir())
+        for path in versions[:-KEEP_VERSIONS]:
+            if path.name not in keep:
+                shutil.rmtree(path, ignore_errors=True)

@@ -1,6 +1,13 @@
 import { apiGet } from '@/lib/http'
 
-import type { CandleList, IndicatorResponse, IndicatorType, LatestPrice, Timeframe } from './types'
+import type {
+  CandleList,
+  IndicatorResponse,
+  IndicatorType,
+  LatestPrice,
+  PredictionList,
+  Timeframe,
+} from './types'
 
 export const getLatestPrice = (ticker: string) =>
   apiGet<LatestPrice>(`/prices/${encodeURIComponent(ticker)}`)
@@ -26,4 +33,10 @@ export const getIndicator = async (
     n: limit,
   })
   return result.points
+}
+
+/** Dự đoán giá trong `hours` giờ gần đây trở đi, cũ -> mới (cần đăng nhập). */
+export const getPredictions = async (ticker: string, hours = 24) => {
+  const list = await apiGet<PredictionList>(`/predictions/${encodeURIComponent(ticker)}`, { hours })
+  return list.predictions
 }

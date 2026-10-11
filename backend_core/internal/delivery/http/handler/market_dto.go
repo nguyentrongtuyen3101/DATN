@@ -72,3 +72,23 @@ func toCandleResponse(c domain.Candle) CandleResponse {
 func toIndicatorPointResponse(p analytics.IndicatorPoint) IndicatorPointResponse {
 	return IndicatorPointResponse{Time: p.Time, Values: p.Values}
 }
+
+type PredictionResponse struct {
+	ModelName      string    `json:"modelName"`
+	TargetTime     time.Time `json:"targetTime"`
+	PredictedPrice float64   `json:"predictedPrice"`
+	Confidence     *float64  `json:"confidence"` // tỉ lệ đoán đúng chiều khi kiểm tra walk-forward (0-1), null = chưa có
+	CreatedAt      time.Time `json:"createdAt"`
+}
+
+type PredictionListResponse struct {
+	Ticker      string               `json:"ticker"`
+	Predictions []PredictionResponse `json:"predictions"`
+}
+
+func toPredictionResponse(p domain.Prediction) PredictionResponse {
+	return PredictionResponse{
+		ModelName: p.ModelName, TargetTime: p.TargetTime, PredictedPrice: p.PredictedPrice,
+		Confidence: p.Confidence, CreatedAt: p.CreatedAt,
+	}
+}

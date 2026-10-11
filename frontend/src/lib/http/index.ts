@@ -1,1 +1,9 @@
-export { ApiError, apiGet, type FieldError, type QueryParams } from './api-client'
+export {
+  ApiError,
+  apiDelete,
+  apiGet,
+  apiPatch,
+  apiPut,
+  type FieldError,
+  type QueryParams,
+} from './api-client'

@@ -1,0 +1,146 @@
+"""
+Đặc trưng + nhãn từ nến.
+
+Mô hình học % thay đổi (log-return) thay vì giá tuyệt đối: BTC 83.000 USDT và coin 0,1 USDT cùng quy về
+"tăng 0,5%" -> 1 mô hình dùng chung cho mọi mã cùng loại tài sản.
+
+Mọi phép tính cuộn (rolling, EMA, shift) làm trong từng "đoạn" = chuỗi nến liền mạch của 1 mã: không lấy dữ
+liệu của mã khác, không bắc cầu qua chỗ thiếu nến (collector tắt, mã không giao dịch).
+"""
+
+import numpy as np
+import pandas as pd
+
+from .calendar import bar_index, local_minute_of_day
+from .config import AssetConfig
+
+PRICE_FEATURES = [
+    "r_1",  # log-return 1, 3, 6, 12, 24 nến gần nhất
+    "r_3",
+    "r_6",
+    "r_12",
+    "r_24",
+    "vol_12",  # độ lệch chuẩn return 12 / 48 nến (biến động)
+    "vol_48",
+    "rsi_14",  # RSI(14) / 100
+    "macd_hist",  # MACD histogram (12, 26, 9) / giá
+    "bb_pctb",  # vị trí giá trong dải Bollinger (20, 2)
+    "range_pct",  # (cao - thấp) / giá của nến
+    "close_pos",  # giá đóng nằm đâu trong nến: 0 = đáy, 1 = đỉnh
+    "dist_sma_48",  # khoảng cách giá tới trung bình 48 nến
+]
+VOLUME_FEATURES = [
+    "vol_z_48",  # log khối lượng so với trung bình 48 nến (z-score)
+    "vol_ratio_12",  # log(khối lượng / trung bình 12 nến)
+]
+TIME_FEATURES = ["tod_sin", "tod_cos", "dow"]  # giờ trong ngày (dạng vòng) + thứ trong tuần
+
+# Số nến đầu mỗi đoạn chưa đủ dữ liệu để tính đặc trưng (cửa sổ dài nhất 48, MACD cần 26 + 9)
+WARMUP_BARS = 48
+
+
+def feature_columns(cfg: AssetConfig) -> list[str]:
+    return PRICE_FEATURES + (VOLUME_FEATURES if cfg.use_volume else []) + TIME_FEATURES
+
+
+def filter_symbols(df: pd.DataFrame, cfg: AssetConfig) -> pd.DataFrame:
+    """Bỏ mã quá ít nến / thanh khoản quá thấp / giá quá nhỏ - dữ liệu của chúng chủ yếu là nhiễu."""
+    if df.empty:
+        return df
+    stats = df.assign(value=df["close"] * df["volume"]).groupby("symbol_id").agg(
+        bars=("close", "size"), median_value=("value", "median"), last_price=("close", "last")
+    )
+    keep = stats["bars"] >= cfg.min_bars
+    if cfg.min_median_value > 0:
+        keep &= stats["median_value"] >= cfg.min_median_value
+    if cfg.min_price > 0:
+        keep &= stats["last_price"] >= cfg.min_price
+    return df[df["symbol_id"].isin(stats.index[keep])]
+
+
+def _seg(df: pd.DataFrame, col: str):
+    return df.groupby("segment", sort=False)[col]
+
+
+def _rolling(df: pd.DataFrame, col: str, window: int, how: str) -> pd.Series:
+    return _seg(df, col).transform(lambda s: getattr(s.rolling(window, min_periods=window), how)())
+
+
+def _ema(df: pd.DataFrame, col: str, span: int) -> pd.Series:
+    return _seg(df, col).transform(lambda s: s.ewm(span=span, adjust=False, min_periods=span).mean())
+
+
+def _wilder(df: pd.DataFrame, col: str, period: int) -> pd.Series:
+    return _seg(df, col).transform(lambda s: s.ewm(alpha=1 / period, adjust=False, min_periods=period).mean())
+
+
+def prepare(df: pd.DataFrame, cfg: AssetConfig, with_target: bool = True) -> pd.DataFrame:
+    """
+    Nến [symbol_id, open_time, open, high, low, close, volume, ...] -> thêm cột bar, segment, đặc trưng
+    và (with_target) nhãn "target" = log-return sau cfg.horizon nến. Dòng chưa đủ dữ liệu có giá trị NaN.
+    """
+    df = df.sort_values(["symbol_id", "open_time"]).reset_index(drop=True)
+    if df.empty:
+        return df
+
+    # Đoạn liền mạch: mã mới, hoặc cách nến trước quá max_gap_bars nến theo lịch giao dịch
+    df["bar"] = bar_index(df["open_time"], cfg.calendar, cfg.tf_minutes)
+    gap = df.groupby("symbol_id", sort=False)["bar"].diff()
+    new_segment = gap.isna() | (gap <= 0) | (gap > cfg.max_gap_bars)
+    df["segment"] = new_segment.cumsum()  # dữ liệu đã sắp theo mã -> số đoạn là duy nhất trên toàn bảng
+
+    close = df["close"]
+    df["_lc"] = np.log(close)
+    for k in (1, 3, 6, 12, 24):
+        df[f"r_{k}"] = df["_lc"] - _seg(df, "_lc").shift(k)
+    df["vol_12"] = _rolling(df, "r_1", 12, "std")
+    df["vol_48"] = _rolling(df, "r_1", 48, "std")
+
+    # RSI / 100 = trung bình tăng / (trung bình tăng + trung bình giảm), làm mượt kiểu Wilder
+    delta = _seg(df, "close").diff()
+    df["_gain"] = delta.clip(lower=0)
+    df["_loss"] = (-delta).clip(lower=0)
+    avg_gain = _wilder(df, "_gain", 14)
+    avg_loss = _wilder(df, "_loss", 14)
+    total = avg_gain + avg_loss
+    df["rsi_14"] = np.where(total > 0, avg_gain / total.where(total > 0), 0.5)
+    df.loc[avg_gain.isna(), "rsi_14"] = np.nan
+
+    df["_macd"] = _ema(df, "close", 12) - _ema(df, "close", 26)
+    df["macd_hist"] = (df["_macd"] - _ema(df, "_macd", 9)) / close
+
+    sma20 = _rolling(df, "close", 20, "mean")
+    std20 = _rolling(df, "close", 20, "std")
+    df["bb_pctb"] = np.where(std20 > 0, (close - (sma20 - 2 * std20)) / (4 * std20.where(std20 > 0)), 0.5)
+    df.loc[std20.isna(), "bb_pctb"] = np.nan
+
+    high_low = df["high"] - df["low"]
+    df["range_pct"] = high_low / close
+    df["close_pos"] = np.where(high_low > 0, (close - df["low"]) / high_low.where(high_low > 0), 0.5)
+    df["dist_sma_48"] = close / _rolling(df, "close", 48, "mean") - 1
+
+    if cfg.use_volume:
+        df["_lv"] = np.log1p(df["volume"].clip(lower=0))
+        mean_lv = _rolling(df, "_lv", 48, "mean")
+        std_lv = _rolling(df, "_lv", 48, "std")
+        df["vol_z_48"] = np.where(std_lv > 0, (df["_lv"] - mean_lv) / std_lv.where(std_lv > 0), 0.0)
+        df.loc[std_lv.isna(), "vol_z_48"] = np.nan
+        mean_v = _rolling(df, "volume", 12, "mean")
+        df["vol_ratio_12"] = np.log1p(df["volume"]) - np.log1p(mean_v)
+
+    minute = local_minute_of_day(df["open_time"])
+    df["tod_sin"] = np.sin(2 * np.pi * minute / 1440)
+    df["tod_cos"] = np.cos(2 * np.pi * minute / 1440)
+    df["dow"] = df["open_time"].dt.tz_convert("Asia/Ho_Chi_Minh").dt.dayofweek.to_numpy()
+
+    if with_target:
+        df["target"] = _seg(df, "_lc").shift(-cfg.horizon) - df["_lc"]
+
+    features = feature_columns(cfg)
+    df[features] = df[features].replace([np.inf, -np.inf], np.nan)
+    return df.drop(columns=[c for c in df.columns if c.startswith("_")])
+
+
+def training_rows(df: pd.DataFrame, cfg: AssetConfig) -> pd.DataFrame:
+    """Dòng dùng được để train: đủ mọi đặc trưng và đã có nhãn (nến tương lai đã đóng)."""
+    return df.dropna(subset=feature_columns(cfg) + ["target"]).reset_index(drop=True)
