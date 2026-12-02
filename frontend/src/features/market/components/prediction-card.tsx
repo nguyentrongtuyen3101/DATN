@@ -11,8 +11,9 @@ import { login } from '@/lib/auth'
 import { useLanguage } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-import { useLatestPrice, usePredictions } from '../hooks'
+import { useLatestPrice, usePredictionAccuracy, usePredictions } from '../hooks'
 import { formatPercent, formatPrice, VN_TIMEZONE } from '../quote'
+import { describeReason } from '../reasons'
 
 type PredictionCardProps = {
   ticker: string
@@ -113,14 +114,60 @@ export function PredictionCard({
                 <div>
                   <p className="text-muted-foreground text-xs">{t('market.prediction.accuracy')}</p>
                   <p className="text-lg font-semibold tabular-nums">
-                    {new Intl.NumberFormat(intlLocale, {
-                      style: 'percent',
-                      maximumFractionDigits: 1,
-                    }).format(latest.confidence)}
+                    {formatRatio(latest.confidence, intlLocale)}
                   </p>
                 </div>
               )}
             </div>
+
+            {latest.lowerPrice != null && latest.upperPrice != null && (
+              <p className="text-sm">
+                <span className="font-medium tabular-nums">
+                  {t('market.prediction.interval', {
+                    low: formatPrice(latest.lowerPrice, assetType, intlLocale),
+                    high: formatPrice(latest.upperPrice, assetType, intlLocale),
+                  })}
+                </span>
+                <span className="text-muted-foreground block text-xs">
+                  {t('market.prediction.intervalHint')}
+                </span>
+              </p>
+            )}
+
+            {latest.explanation.length > 0 && (
+              <div className="space-y-2">
+                <p className="eyebrow">{t('market.prediction.reasonsTitle')}</p>
+                <ul className="space-y-1.5">
+                  {latest.explanation.map((reason) => {
+                    const pushesUp = reason.contribution >= 0
+                    const ReasonIcon = pushesUp ? ArrowUpRight : ArrowDownRight
+                    return (
+                      <li key={reason.feature} className="flex items-start gap-2 text-sm">
+                        <ReasonIcon
+                          className={cn(
+                            'mt-0.5 size-4 shrink-0',
+                            pushesUp ? 'text-up' : 'text-down',
+                          )}
+                        />
+                        <span>
+                          {describeReason(t, reason, intlLocale)}
+                          <span className="text-muted-foreground ml-1.5 text-xs">
+                            (
+                            {t(
+                              pushesUp ? 'market.prediction.pushUp' : 'market.prediction.pushDown',
+                            )}
+                            )
+                          </span>
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+
+            <AccuracyStats ticker={ticker} />
+            <p className="text-muted-foreground text-xs">{t('market.prediction.chartLegend')}</p>
             {showHelp && (
               <p className="bg-muted/50 text-muted-foreground rounded-lg p-3 text-xs">
                 {t('market.prediction.help')}
@@ -131,5 +178,61 @@ export function PredictionCard({
         )}
       </CardContent>
     </Card>
+  )
+}
+
+const formatRatio = (value: number, locale: string) =>
+  new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(value)
+
+/** Kiểm chứng 7 ngày: dự đoán đã tới hạn so với giá thật (đúng chiều, sai số, độ phủ khoảng 80%). */
+function AccuracyStats({ ticker }: { ticker: string }) {
+  const { t } = useTranslation()
+  const { intlLocale } = useLanguage()
+  const accuracy = usePredictionAccuracy(ticker, true)
+  const a = accuracy.data
+  if (!a) return null
+
+  const pct = (value: number) =>
+    new Intl.NumberFormat(intlLocale, { maximumFractionDigits: 2 }).format(value) + '%'
+  const stats = [
+    {
+      label: t('market.prediction.accuracyDirection'),
+      value: a.directionAccuracy != null ? formatRatio(a.directionAccuracy, intlLocale) : '—',
+      hint: t('market.prediction.accuracySamples', { count: a.directionSamples }),
+    },
+    {
+      label: t('market.prediction.accuracyError'),
+      value: a.meanAbsErrorPct != null ? pct(a.meanAbsErrorPct) : '—',
+      hint:
+        a.naiveAbsErrorPct != null
+          ? t('market.prediction.accuracyNaive', { value: pct(a.naiveAbsErrorPct) })
+          : '',
+    },
+    {
+      label: t('market.prediction.accuracyCoverage'),
+      value: a.intervalCoverage != null ? formatRatio(a.intervalCoverage, intlLocale) : '—',
+      hint: t('market.prediction.accuracySamples', { count: a.intervalSamples }),
+    },
+  ]
+
+  return (
+    <div className="space-y-2 border-t pt-4">
+      <p className="eyebrow">{t('market.prediction.accuracyTitle', { days: a.days })}</p>
+      {a.evaluated === 0 ? (
+        <p className="text-muted-foreground text-sm">{t('market.prediction.accuracyEmpty')}</p>
+      ) : (
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {stats.map((s) => (
+            <div key={s.label} className="bg-muted/40 rounded-sm p-3">
+              <dt className="text-muted-foreground text-[11px] font-semibold tracking-[0.12em] uppercase">
+                {s.label}
+              </dt>
+              <dd className="display mt-1 text-2xl">{s.value}</dd>
+              <p className="text-muted-foreground text-xs">{s.hint}</p>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
   )
 }

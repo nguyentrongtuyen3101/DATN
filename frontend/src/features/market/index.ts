@@ -10,8 +10,16 @@ export {
   useLatestPrice,
   useLivePrice,
   usePredictions,
+  useAnomalies,
+  usePredictionAccuracy,
+  useRisk,
+  useSignals,
 } from './hooks'
 export { PredictionCard } from './components/prediction-card'
+export { AiSignals } from './components/ai-signals'
+export { Anomalies } from './components/anomalies'
+export { RiskCard } from './components/risk-card'
+export { LiveQuoteTile } from './components/live-quote-tile'
 export {
   computeChange,
   formatPercent,
@@ -27,6 +35,9 @@ export type {
   IndicatorType,
   LatestPrice,
   Prediction,
+  PredictionSignal,
+  RiskLevel,
   PriceChange as PriceChangeValue,
   Timeframe,
 } from './types'
+export { TILE, TILE_GRID } from './tile'

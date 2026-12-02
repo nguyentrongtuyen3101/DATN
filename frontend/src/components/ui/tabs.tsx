@@ -26,7 +26,7 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-secondary h-9 gap-0.5 rounded-lg p-1',
+        default: 'bg-secondary h-9 gap-0.5 rounded-sm p-1',
         line: 'gap-4 border-b',
       },
     },
@@ -57,7 +57,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
       data-slot="tabs-trigger"
       className={cn(
         "hover:text-foreground data-active:text-foreground inline-flex items-center justify-center gap-1.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        'group-data-[variant=default]/tabs-list:data-active:bg-accent group-data-[variant=default]/tabs-list:h-full group-data-[variant=default]/tabs-list:rounded-md group-data-[variant=default]/tabs-list:px-3 group-data-[variant=default]/tabs-list:data-active:shadow-sm',
+        'group-data-[variant=default]/tabs-list:data-active:bg-orange group-data-[variant=default]/tabs-list:data-active:text-ink group-data-[variant=default]/tabs-list:h-full group-data-[variant=default]/tabs-list:rounded-[2px] group-data-[variant=default]/tabs-list:px-3 group-data-[variant=default]/tabs-list:text-[12px] group-data-[variant=default]/tabs-list:font-semibold group-data-[variant=default]/tabs-list:tracking-[0.08em] group-data-[variant=default]/tabs-list:uppercase',
         'group-data-[variant=line]/tabs-list:data-active:border-primary group-data-[variant=line]/tabs-list:-mb-px group-data-[variant=line]/tabs-list:border-b-2 group-data-[variant=line]/tabs-list:border-transparent group-data-[variant=line]/tabs-list:pb-2',
         className,
       )}

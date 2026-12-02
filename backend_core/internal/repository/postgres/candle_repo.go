@@ -114,28 +114,47 @@ const touchedBuckets = `
 		WHERE ingested_at > $3
 	)`
 
-// volumeAgg: index gửi TotalMatchVol là khối lượng LŨY KẾ trong ngày -> lấy giá trị lớn nhất
-// (= lũy kế tại cuối khung). Cổ phiếu/crypto là khối lượng của từng nến/tick -> cộng dồn.
-const volumeAgg = `CASE WHEN s.asset_type = 'index' THEN MAX(%[1]s.volume) ELSE COALESCE(SUM(%[1]s.volume), 0) END`
-
 func (r *candleRepository) AggregateFromPrices(ctx context.Context, tf domain.Timeframe, since time.Time) (int64, error) {
 	// Cổ phiếu: mỗi dòng prices đã là 1 nến SSI tròn phút -> nến 1m giữ nguyên OHLC của SSI.
-	// Crypto: nhiều tick/phút -> open = tick đầu, close = tick cuối.
-	// Index: không có OHLC (NULL) -> dùng giá trị điểm của từng snapshot.
-	query := touchedBuckets + `
-		INSERT INTO candles (id, symbol_id, timeframe, open_time, open_price, high_price, low_price, close_price, volume)
-		SELECT gen_random_uuid()::text, t.symbol_id, $4, t.bucket,
-			(array_agg(COALESCE(p.open_price, p.price) ORDER BY p.recorded_at))[1],
-			MAX(COALESCE(p.high_price, p.price)),
-			MIN(COALESCE(p.low_price, p.price)),
-			(array_agg(p.price ORDER BY p.recorded_at DESC))[1],
-			` + fmt.Sprintf(volumeAgg, "p") + `
+	// Crypto: nhiều tick/phút -> open = tick đầu, close = tick cuối, volume cộng dồn.
+	// Index: SSI chỉ gửi 1 snapshot / phút, không có OHLC, volume là LŨY KẾ trong ngày -> so với snapshot cuối
+	// trước khung (cùng ngày VN): open = giá trị snapshot đó (nến có thân thay vì 1 vạch), volume = phần tăng
+	// thêm của lũy kế. Snapshot đầu ngày không có mốc -> open = chính nó, volume = lũy kế (tính từ 0).
+	// Nhờ vậy volume nến 1m của mọi loại tài sản đều là khối lượng riêng của khung -> khung lớn chỉ cần cộng.
+	query := touchedBuckets + `,
+	agg AS (
+		SELECT t.symbol_id, t.bucket, s.asset_type,
+			(array_agg(COALESCE(p.open_price, p.price) ORDER BY p.recorded_at))[1] AS open_price,
+			MAX(COALESCE(p.high_price, p.price)) AS high_price,
+			MIN(COALESCE(p.low_price, p.price)) AS low_price,
+			(array_agg(p.price ORDER BY p.recorded_at DESC))[1] AS close_price,
+			COALESCE(SUM(p.volume), 0) AS volume_sum,
+			COALESCE(MAX(p.volume), 0) AS volume_max
 		FROM touched t
 		JOIN symbols s ON s.id = t.symbol_id
 		JOIN prices p ON p.symbol_id = t.symbol_id
 			AND p.recorded_at >= t.bucket
 			AND p.recorded_at < t.bucket + $1::interval
-		GROUP BY t.symbol_id, t.bucket, s.asset_type` + upsertCandleConflict
+		GROUP BY t.symbol_id, t.bucket, s.asset_type
+	)
+	INSERT INTO candles (id, symbol_id, timeframe, open_time, open_price, high_price, low_price, close_price, volume)
+	SELECT gen_random_uuid()::text, a.symbol_id, $4, a.bucket,
+		COALESCE(prev.price, a.open_price),
+		GREATEST(a.high_price, COALESCE(prev.price, a.open_price)),
+		LEAST(a.low_price, COALESCE(prev.price, a.open_price)),
+		a.close_price,
+		CASE WHEN a.asset_type = 'index' THEN GREATEST(a.volume_max - COALESCE(prev.volume, 0), 0) ELSE a.volume_sum END
+	FROM agg a
+	LEFT JOIN LATERAL (
+		SELECT p.price, COALESCE(p.volume, 0) AS volume
+		FROM prices p
+		WHERE a.asset_type = 'index'
+			AND p.symbol_id = a.symbol_id
+			AND p.recorded_at < a.bucket
+			AND p.recorded_at >= date_bin('1 day'::interval, a.bucket, $2)
+		ORDER BY p.recorded_at DESC
+		LIMIT 1
+	) prev ON true` + upsertCandleConflict
 
 	tag, err := r.pool.Exec(ctx, query, pgInterval(tf.Duration), candleOrigin, since, tf.Name)
 	if err != nil {
@@ -152,14 +171,13 @@ func (r *candleRepository) RollupFromCandles(ctx context.Context, base, tf domai
 			MAX(c.high_price),
 			MIN(c.low_price),
 			(array_agg(c.close_price ORDER BY c.open_time DESC))[1],
-			` + fmt.Sprintf(volumeAgg, "c") + `
+			COALESCE(SUM(c.volume), 0)
 		FROM touched t
-		JOIN symbols s ON s.id = t.symbol_id
 		JOIN candles c ON c.symbol_id = t.symbol_id
 			AND c.timeframe = $5
 			AND c.open_time >= t.bucket
 			AND c.open_time < t.bucket + $1::interval
-		GROUP BY t.symbol_id, t.bucket, s.asset_type` + upsertCandleConflict
+		GROUP BY t.symbol_id, t.bucket` + upsertCandleConflict
 
 	tag, err := r.pool.Exec(ctx, query, pgInterval(tf.Duration), candleOrigin, since, tf.Name, base.Name)
 	if err != nil {

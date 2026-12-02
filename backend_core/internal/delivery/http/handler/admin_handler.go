@@ -16,10 +16,11 @@ type AdminHandler struct {
 	users  *admin.UsersUsecase
 	system *admin.SystemUsecase
 	stats  *admin.StatsUsecase
+	ml     *admin.MLMonitorUsecase
 }
 
-func NewAdminHandler(users *admin.UsersUsecase, system *admin.SystemUsecase, stats *admin.StatsUsecase) *AdminHandler {
-	return &AdminHandler{users: users, system: system, stats: stats}
+func NewAdminHandler(users *admin.UsersUsecase, system *admin.SystemUsecase, stats *admin.StatsUsecase, ml *admin.MLMonitorUsecase) *AdminHandler {
+	return &AdminHandler{users: users, system: system, stats: stats, ml: ml}
 }
 
 type UserResponse struct {

@@ -67,3 +67,64 @@ export type UserStats = {
   risks: StatBucket[]
   emailOptIn: number
 }
+
+// Khớp handler.MLStatusResponse - theo dõi mô hình AI
+export type MLHealth = 'good' | 'info' | 'warning' | 'critical'
+export type MLAsset = 'crypto' | 'stock' | 'index'
+export type TrainStatus = 'promoted' | 'kept_old' | 'not_enough_data' | 'failed'
+
+export type MLModel = {
+  modelName: string
+  trainedAt: string
+  horizon: number
+  timeframe: string
+  rows: number
+  symbols: number
+  dataFrom: string
+  dataTo: string
+  dirAcc: number | null
+  skill: number | null
+  coverage: number | null
+  intervalWidth: number | null
+  corr: number | null
+  testSamples: number
+  folds: {
+    fold: number
+    dirAcc: number | null
+    skill: number | null
+    coverage: number | null
+    samples: number
+  }[]
+  topFeatures: { name: string; importance: number }[] // importance: tỉ lệ 0-1
+}
+
+export type MLRun = {
+  id: number
+  status: TrainStatus
+  modelName: string | null
+  startedAt: string
+  finishedAt: string
+  dirAcc: number | null
+  skill: number | null
+  coverage: number | null
+  rows: number | null
+  symbols: number | null
+  message: string | null
+}
+
+export type MLWarning = {
+  level: Exclude<MLHealth, 'good'>
+  code: string
+  params: Record<string, string | number>
+}
+
+export type MLAssetStatus = {
+  asset: MLAsset
+  health: MLHealth
+  model: MLModel | null
+  runs: MLRun[]
+  activity: { lastPredictionAt: string | null; lastHour: number }
+  warnings: MLWarning[]
+}
+
+export type MLStatus = { serviceError?: string; assets: MLAssetStatus[] }

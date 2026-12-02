@@ -1,4 +1,5 @@
 .env
 node_modules/
 .vscode/
-
+# Trạng thái lúc chạy (lần cuối nhận dữ liệu Binance...)
+data/

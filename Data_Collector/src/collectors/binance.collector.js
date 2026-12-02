@@ -4,6 +4,16 @@ const logger = require("../utils/logger");
 const { transformBinanceKline } = require("../transformers/binance.transformer");
 const pricePublisher = require("../publishers/price.publisher");
 const priceValidator = require("../validators/price.validator");
+const { backfill, backfillWindow, loadLastDataAt, saveLastDataAt } = require("../jobs/binance-backfill");
+
+// Hàng trăm cặp gửi nến liên tục -> im lặng quá lâu là kết nối đã chết mà không báo đóng (mất mạng, đổi Wi-Fi...)
+const SILENCE_TIMEOUT_MS = 60 * 1000;
+const RECONNECT_MAX_MS = 60 * 1000;
+const HANDSHAKE_TIMEOUT_MS = 15 * 1000;
+const STATE_SAVE_INTERVAL_MS = 30 * 1000;
+// Chờ luồng WebSocket chạy hẳn rồi mới lấy bù: nến mới nhất của mỗi cặp đến trước, nến cũ lấy bù đến sau
+// -> backend không phát nến cũ ra màn hình người đang xem (chỉ lưu DB)
+const BACKFILL_DELAY_MS = 5 * 1000;
 
 /**
  * Binance Collector - Lấy nến 1 phút của crypto real-time qua WebSocket (stream kline_1m).
@@ -16,6 +26,13 @@ class BinanceCollector {
     this.restarting = false; // đang chủ động đóng để kết nối lại với danh sách mới
     this.stopped = false;
     this.reconnectAttempts = 0;
+    this.reconnectTimer = null;
+    this.silenceTimer = null;
+    this.connected = false;
+    this.lastMessageAt = null;
+    this.savedLastMessageAt = null;
+    this.stateTimer = null;
+    this.backfilling = false;
     this.lastPublishedAt = {};
     this.throttleMs = config.throttleMs || 1000; // tối đa 1 bản cập nhật nến/throttleMs mỗi symbol
   }
@@ -54,23 +71,39 @@ class BinanceCollector {
     }
   }
 
+  isConnected() {
+    return this.connected;
+  }
+
   start() {
     this.stopped = false;
+    clearTimeout(this.reconnectTimer);
+    if (!this.stateTimer) {
+      this.stateTimer = setInterval(() => this.saveState(), STATE_SAVE_INTERVAL_MS);
+    }
     if (this.symbols.length === 0) {
       logger.warn("⚠️ [Binance] Chưa có cặp nào để theo dõi, chưa kết nối");
       return;
     }
     logger.info(`📡 [Binance] Đang kết nối WebSocket ${config.wsBaseUrl} cho ${this.symbols.length} cặp`);
-    const ws = new WebSocket(config.wsBaseUrl);
+    const ws = new WebSocket(config.wsBaseUrl, { handshakeTimeout: HANDSHAKE_TIMEOUT_MS });
     this.ws = ws;
+    this.resetSilenceTimer(ws);
 
-    ws.on("open", () => {
+    ws.on("open", async () => {
       logger.info("✅ [Binance] Kết nối WebSocket thành công");
+      this.connected = true;
       this.reconnectAttempts = 0;
-      void this.subscribeAll(ws);
+      // Mốc phải lấy trước khi message mới đến: lần cuối nhận dữ liệu (lần đầu sau khi khởi động: đọc từ file)
+      const lastDataAt = this.lastMessageAt ?? loadLastDataAt();
+      await this.subscribeAll(ws);
+      await new Promise((r) => setTimeout(r, BACKFILL_DELAY_MS));
+      if (ws === this.ws) void this.runBackfill(lastDataAt);
     });
 
     ws.on("message", async (raw) => {
+      this.lastMessageAt = Date.now();
+      this.resetSilenceTimer(ws);
       try {
         const msg = JSON.parse(raw);
         // Phản hồi SUBSCRIBE: {result: null, id} khi thành công, {error, id} khi lỗi
@@ -104,7 +137,10 @@ class BinanceCollector {
     });
 
     ws.on("close", () => {
+      if (ws !== this.ws) return; // kết nối cũ đã bị thay
       this.ws = null;
+      this.connected = false;
+      clearTimeout(this.silenceTimer);
       if (this.stopped) return;
       if (this.restarting) {
         this.restarting = false;
@@ -121,17 +157,51 @@ class BinanceCollector {
     });
   }
 
+  /** Thử lại mãi (5s, 10s, 20s... tối đa 60s): mất mạng bao lâu thì khi có mạng lại vẫn tự nối lại. */
   reconnect() {
-    if (this.reconnectAttempts >= config.maxReconnectAttempts) {
-      logger.error("❌ [Binance] Đã thử reconnect quá số lần cho phép, dừng lại");
-      return;
-    }
+    clearTimeout(this.reconnectTimer);
+    const delay = Math.min(config.reconnectDelayMs * 2 ** this.reconnectAttempts, RECONNECT_MAX_MS);
     this.reconnectAttempts += 1;
-    setTimeout(() => this.start(), config.reconnectDelayMs);
+    logger.info(`🔄 [Binance] Kết nối lại sau ${delay / 1000}s (lần ${this.reconnectAttempts})`);
+    this.reconnectTimer = setTimeout(() => this.start(), delay);
+  }
+
+  resetSilenceTimer(ws) {
+    clearTimeout(this.silenceTimer);
+    this.silenceTimer = setTimeout(() => {
+      if (ws !== this.ws) return;
+      logger.warn(`⚠️ [Binance] Không nhận dữ liệu ${SILENCE_TIMEOUT_MS / 1000}s, đóng để kết nối lại`);
+      ws.terminate();
+    }, SILENCE_TIMEOUT_MS);
+  }
+
+  /** Lấy bù khoảng bị lỡ kể từ lastDataAt; đang lấy bù dở thì bỏ qua (lượt đang chạy đã gần đủ). */
+  async runBackfill(lastDataAt) {
+    const window = backfillWindow(lastDataAt, Date.now(), config.backfillMaxHours * 60 * 60 * 1000);
+    if (!window || this.backfilling || this.symbols.length === 0) return;
+    this.backfilling = true;
+    try {
+      await backfill(this.symbols.map((s) => s.toUpperCase()), window);
+    } catch (error) {
+      logger.error(`❌ [Binance] Lấy bù lỗi: ${error.message}`);
+    } finally {
+      this.backfilling = false;
+    }
+  }
+
+  saveState() {
+    if (!this.lastMessageAt || this.lastMessageAt === this.savedLastMessageAt) return;
+    saveLastDataAt(this.lastMessageAt);
+    this.savedLastMessageAt = this.lastMessageAt;
   }
 
   stop() {
     this.stopped = true;
+    clearTimeout(this.reconnectTimer);
+    clearTimeout(this.silenceTimer);
+    clearInterval(this.stateTimer);
+    this.stateTimer = null;
+    this.saveState();
     if (this.ws) this.ws.close();
   }
 }

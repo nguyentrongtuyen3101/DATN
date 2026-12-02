@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"sync"
+	"time"
 
 	"github.com/nguyentrongtuyen3101/backend_core/internal/domain"
 )
@@ -23,10 +24,13 @@ type PriceHub struct {
 	mu     sync.RWMutex
 	subs   map[string]map[*subscriber]struct{} // ticker -> các client đang nghe
 	closed bool
+
+	latestMu sync.Mutex
+	latest   map[string]time.Time // ticker -> RecordedAt của tick mới nhất đã phát
 }
 
 func NewPriceHub() *PriceHub {
-	return &PriceHub{subs: make(map[string]map[*subscriber]struct{})}
+	return &PriceHub{subs: make(map[string]map[*subscriber]struct{}), latest: make(map[string]time.Time)}
 }
 
 // Stats: số client SSE đang kết nối và số mã đang có người nghe (trang trạng thái hệ thống).
@@ -80,7 +84,17 @@ func (h *PriceHub) remove(s *subscriber) {
 }
 
 // Publish implement domain.PriceBroadcaster - không bao giờ chặn người gọi.
+// Tick cũ hơn tick đã phát của cùng mã (nến lấy bù sau khi collector mất kết nối) chỉ được lưu DB, không phát:
+// người đang xem giá hiện tại không bị nhảy về giá cũ.
 func (h *PriceHub) Publish(tick domain.PriceTick) {
+	h.latestMu.Lock()
+	if last, ok := h.latest[tick.Ticker]; ok && tick.RecordedAt.Before(last) {
+		h.latestMu.Unlock()
+		return
+	}
+	h.latest[tick.Ticker] = tick.RecordedAt
+	h.latestMu.Unlock()
+
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	for s := range h.subs[tick.Ticker] {

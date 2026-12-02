@@ -90,3 +90,28 @@ func TestPriceHub_CloseEndsAllSubscribers(t *testing.T) {
 	}
 	hub.Publish(tick("A", 1)) // không panic
 }
+
+func TestPriceHub_SkipsTicksOlderThanLastPublished(t *testing.T) {
+	hub := NewPriceHub()
+	ch, cancel := hub.Subscribe([]string{"BTCUSDT"})
+	defer cancel()
+
+	now := time.Now().Truncate(time.Minute)
+	at := func(price float64, ago time.Duration) domain.PriceTick {
+		return domain.PriceTick{Ticker: "BTCUSDT", Price: price, RecordedAt: now.Add(-ago)}
+	}
+	hub.Publish(at(1, 0))
+	hub.Publish(at(2, 30*time.Minute)) // nến lấy bù của nửa tiếng trước -> không phát
+	hub.Publish(at(3, 0))              // cùng phút (cập nhật nến đang chạy) -> vẫn phát
+
+	for _, want := range []float64{1, 3} {
+		if got := <-ch; got.Price != want {
+			t.Fatalf("nhận giá %v, muốn %v", got.Price, want)
+		}
+	}
+	select {
+	case got := <-ch:
+		t.Fatalf("nhận thừa tick %+v", got)
+	default:
+	}
+}

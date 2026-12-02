@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException
 from .config import ASSETS, Settings
 from .model import ModelRegistry
 from .predict import predict_asset
-from .train import NotEnoughData, train_asset
+from .train import train_and_record
 from .trigger import NewBarDetector, consume
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -45,11 +45,10 @@ def spawn(coro) -> asyncio.Task:
 def run_train(asset: str, force: bool = False) -> dict | None:
     with locks[asset]:
         try:
-            meta = train_asset(asset, settings, force=force)
-            log.info("[%s] Train xong %s (dir_acc %.3f)", asset, meta["model_name"], meta["metrics"]["dir_acc"])
+            meta = train_and_record(asset, settings, force=force)
+            if meta is not None:
+                log.info("[%s] Train xong %s (dir_acc %.3f)", asset, meta["model_name"], meta["metrics"]["dir_acc"])
             return meta
-        except NotEnoughData as e:
-            log.warning("%s", e)
         except Exception:  # noqa: BLE001 - job nền: ghi log, không làm sập service
             log.exception("[%s] Train lỗi", asset)
         return None
@@ -146,7 +145,10 @@ def models():
     for asset in ASSETS:
         meta = registry.current_meta(asset)
         out[asset] = None if meta is None else {
-            k: meta[k] for k in ("model_name", "trained_at", "data", "metrics", "beats_naive", "feature_importance")
+            **{k: meta[k] for k in ("model_name", "trained_at", "data", "metrics", "beats_naive", "feature_importance")},
+            "horizon": meta["config"]["horizon"],
+            "timeframe": meta["config"]["timeframe"],
+            "folds": [{k: f.get(k) for k in ("fold", "dir_acc", "skill", "coverage", "n")} for f in meta.get("folds", [])],
         }
     return out
 

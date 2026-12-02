@@ -1,0 +1,177 @@
+# OrcaVision: toàn bộ hệ thống trong 1 project Docker Compose.
+#   Chạy:     docker compose up -d          (hoặc bấm Start nhóm "orcavision" trong Docker Desktop)
+#   Sửa code: docker compose up -d --build  (build lại image rồi chạy)
+#   Sao lưu:  tự động 03:30 mỗi đêm vào ./backups (service "backup")
+#   ML service: dự đoán mỗi nến 5 phút, tự train lại 02:00 mỗi đêm (chưa có mô hình thì train ngay khi khởi động)
+# Mật khẩu Postgres / RabbitMQ lấy từ file .env cạnh file này (xem .env.example).
+name: orcavision
+
+x-defaults: &defaults
+  restart: unless-stopped
+
+services:
+  postgres:
+    <<: *defaults
+    image: postgres:17
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq:
+    <<: *defaults
+    image: rabbitmq:3-management
+    # Dữ liệu RabbitMQ gắn với tên node rabbit@<hostname>: giữ đúng hostname cũ để dùng lại user, queue, message
+    hostname: rabbitmq
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672" # trang quản trị http://localhost:15672
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  # Chạy migration CSDL 1 lần rồi thoát; backend chỉ khởi động sau khi xong
+  migrate:
+    image: migrate/migrate:v4.18.1
+    volumes:
+      - ./backend_core/migrations:/migrations:ro
+    command:
+      - "-path"
+      - "/migrations"
+      - "-database"
+      - "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
+      - "up"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    <<: *defaults
+    build: ./backend_core
+    env_file: ./backend_core/.env
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      DATA_COLLECTOR_URL: http://data-collector:3001
+      ML_SERVICE_URL: http://ml-service:8000
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  data-collector:
+    <<: *defaults
+    build: ./Data_Collector
+    env_file: ./Data_Collector/.env
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+    volumes:
+      - collector_data:/app/data
+    ports:
+      - "3001:3001"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      # Backend sẵn sàng nhận danh mục mã trước khi collector gửi giá
+      backend:
+        condition: service_healthy
+
+  frontend:
+    <<: *defaults
+    build: ./frontend
+    # VITE_ENTRA_AUTHORITY: đích proxy /auth-api (nginx) - cùng file với lúc build
+    env_file: ./frontend/.env.local
+    # Cổng 5173: trùng Redirect URI đã đăng ký trên Entra (http://localhost:5173)
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+  ml-service:
+    <<: *defaults
+    build: ./ml_service
+    env_file:
+      - path: ./ml_service/.env
+        required: false
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      MODELS_DIR: /app/models
+    volumes:
+      - ml_models:/app/models
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  # Sao lưu mỗi đêm vào ./backups (DB + mốc collector + mô hình + file .env), giữ BACKUP_KEEP bản gần nhất.
+  #   Sao lưu ngay:  docker compose exec backup sh /backup/backup.sh
+  #   Khôi phục:     scripts/restore.sh backups/<thư mục>   (xem scripts/restore.sh)
+  backup:
+    <<: *defaults
+    image: postgres:17 # cùng phiên bản DB -> pg_dump tương thích
+    entrypoint: ["sh", "/backup/scheduler.sh"]
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_TIME: "03:30"
+      BACKUP_KEEP: "7"
+    volumes:
+      - ./backup:/backup:ro
+      - ./backups:/backups
+      - collector_data:/volumes/collector:ro
+      - ml_models:/volumes/ml_models:ro
+      # File .env không có trong git: sao lưu kèm để dựng lại được trên máy khác
+      - ./.env:/project-env/.env:ro
+      - ./backend_core/.env:/project-env/backend_core/.env:ro
+      - ./Data_Collector/.env:/project-env/Data_Collector/.env:ro
+      - ./frontend/.env.local:/project-env/frontend/.env.local:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  # Volume có sẵn từ trước (dữ liệu đã thu thập): dùng lại, không tạo mới
+  postgres_data:
+    external: true
+  rabbitmq_data:
+    external: true
+  collector_data:
+  ml_models:

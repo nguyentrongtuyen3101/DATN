@@ -36,13 +36,19 @@ class AssetConfig:
     min_price: float = 0.0  # giá quá nhỏ: cột NUMERIC(18,6) làm tròn mất độ chính xác -> % thay đổi sai
     timeframe: str = "5m"
     tf_minutes: int = 5
-    max_gap_bars: int = 3  # thiếu quá chừng này nến liền nhau (collector tắt, mã không giao dịch) = đứt đoạn
+    # Cả thị trường thiếu quá chừng này nến liền nhau (collector tắt) = đứt đoạn; nến thiếu riêng 1 mã (không có
+    # lệnh khớp) đã được điền ở features.fill_missing_bars
+    max_gap_bars: int = 3
     max_stale_bars: int = 3  # nến cuối cũ hơn chừng này nến thì không dự đoán mã đó
 
     @property
     def horizon_minutes(self) -> int:
         return self.horizon * self.tf_minutes
 
+
+# Phiên ATC 14:30 - 14:45 không khớp lệnh liên tục: cả thị trường không có nến 14:30, 14:35, 14:40
+# -> nến 14:25 và nến ATC 14:45 cách nhau 4 nến theo lịch, vẫn là 1 đoạn liền mạch
+VN_MAX_GAP_BARS = 4
 
 ASSETS: dict[str, AssetConfig] = {
     # Crypto: 24/7, dự đoán 1 giờ tới (12 nến 5 phút). Lọc coin thanh khoản quá thấp (< 1.000 USDT / nến)
@@ -63,6 +69,7 @@ ASSETS: dict[str, AssetConfig] = {
         use_volume=True,
         min_bars=150,
         min_median_value=50_000_000,
+        max_gap_bars=VN_MAX_GAP_BARS,
     ),
     # Chỉ số: theo phiên, 30 phút giao dịch tới, không dùng volume
     "index": AssetConfig(
@@ -72,5 +79,6 @@ ASSETS: dict[str, AssetConfig] = {
         use_volume=False,
         min_bars=150,
         min_median_value=0,
+        max_gap_bars=VN_MAX_GAP_BARS,
     ),
 }

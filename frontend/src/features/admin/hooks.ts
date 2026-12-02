@@ -2,13 +2,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type { Role } from '@/features/auth'
 
-import { getAdminUsers, getSystemStatus, getUserStats, grantRole, revokeRole } from './api'
+import {
+  getAdminUsers,
+  getMLStatus,
+  getSystemStatus,
+  getUserStats,
+  grantRole,
+  revokeRole,
+} from './api'
 import type { AdminUserList } from './types'
 
 export const adminKeys = {
   users: ['admin', 'users'] as const,
   system: ['admin', 'system'] as const,
   stats: ['admin', 'user-stats'] as const,
+  ml: ['admin', 'ml'] as const,
 }
 
 /** Thống kê người dùng (đọc hồ sơ trên Entra - backend đệm 10 phút). */
@@ -38,4 +46,9 @@ export function useSetUserRole() {
       )
     },
   })
+}
+
+/** Tình trạng mô hình AI, tự làm mới mỗi phút khi đang mở trang. */
+export function useMLStatus() {
+  return useQuery({ queryKey: adminKeys.ml, queryFn: getMLStatus, refetchInterval: 60_000 })
 }

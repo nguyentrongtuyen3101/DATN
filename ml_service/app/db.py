@@ -5,6 +5,7 @@ from datetime import datetime
 
 import pandas as pd
 import psycopg
+from psycopg.types.json import Jsonb
 
 CANDLES_SQL = """
 SELECT c.symbol_id, s.ticker, c.open_time,
@@ -20,11 +21,16 @@ ORDER BY c.symbol_id, c.open_time
 """
 
 UPSERT_PREDICTION_SQL = """
-INSERT INTO predictions (id, symbol_id, model_name, target_time, predicted_price, confidence)
-VALUES (%s, %s, %s, %s, %s, %s)
+INSERT INTO predictions (id, symbol_id, model_name, target_time, predicted_price, confidence,
+                         base_price, lower_price, upper_price, explanation)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 ON CONFLICT (symbol_id, model_name, target_time) DO UPDATE SET
     predicted_price = EXCLUDED.predicted_price,
     confidence = EXCLUDED.confidence,
+    base_price = EXCLUDED.base_price,
+    lower_price = EXCLUDED.lower_price,
+    upper_price = EXCLUDED.upper_price,
+    explanation = EXCLUDED.explanation,
     created_at = now()
 """
 
@@ -55,9 +61,31 @@ def upsert_predictions(conn: psycopg.Connection, rows: list[dict]) -> int:
     if not rows:
         return 0
     params = [
-        (str(uuid.uuid4()), r["symbol_id"], r["model_name"], r["target_time"], r["predicted_price"], r["confidence"])
+        (
+            str(uuid.uuid4()), r["symbol_id"], r["model_name"], r["target_time"], r["predicted_price"],
+            r["confidence"], r["base_price"], r["lower_price"], r["upper_price"], Jsonb(r["explanation"]),
+        )
         for r in rows
     ]
     with conn.cursor() as cur:
         cur.executemany(UPSERT_PREDICTION_SQL, params)
     return len(params)
+
+
+INSERT_TRAINING_RUN_SQL = """
+INSERT INTO model_training_runs (asset, status, model_name, started_at, metrics, data, message)
+VALUES (%(asset)s, %(status)s, %(model_name)s, %(started_at)s, %(metrics)s, %(data)s, %(message)s)
+"""
+
+
+def insert_training_run(conn: psycopg.Connection, run: dict) -> None:
+    """Ghi 1 lần train vào lịch sử (status: promoted / kept_old / not_enough_data / failed)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            INSERT_TRAINING_RUN_SQL,
+            {
+                **run,
+                "metrics": Jsonb(run["metrics"]) if run.get("metrics") is not None else None,
+                "data": Jsonb(run["data"]) if run.get("data") is not None else None,
+            },
+        )

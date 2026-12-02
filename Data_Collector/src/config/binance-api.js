@@ -5,8 +5,12 @@ module.exports = {
   // không bị mất volume do throttle như khi lấy từng giao dịch
   streamType: "kline_1m",
   throttleMs: parseInt(process.env.BINANCE_THROTTLE_MS || "1000", 10),
+  // Độ trễ lần kết nối lại đầu tiên, các lần sau gấp đôi (tối đa 60s), không giới hạn số lần
   reconnectDelayMs: parseInt(process.env.BINANCE_RECONNECT_DELAY_MS || "5000", 10),
-  maxReconnectAttempts: parseInt(process.env.BINANCE_MAX_RECONNECT_ATTEMPTS || "10", 10),
+
+  // Lấy bù nến bị lỡ khi kết nối lại / khởi động lại: tối đa bao nhiêu giờ gần nhất, giãn cách giữa 2 request REST
+  backfillMaxHours: parseFloat(process.env.BINANCE_BACKFILL_MAX_HOURS || "24"),
+  backfillRequestIntervalMs: parseInt(process.env.BINANCE_BACKFILL_REQUEST_INTERVAL_MS || "100", 10),
 
   // Danh mục crypto = mọi cặp spot đang giao dịch định giá bằng đồng này
   quoteAsset: "USDT",

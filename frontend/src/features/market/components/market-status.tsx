@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { getVnMarketSession } from '../quote'
 
 /** Trạng thái phiên giao dịch chứng khoán VN, tự cập nhật mỗi 30 giây. */
-export function MarketStatus() {
+export function MarketStatus({ className }: { className?: string }) {
   const { t } = useTranslation()
   const [status, setStatus] = useState(() => getVnMarketSession())
 
@@ -16,7 +16,12 @@ export function MarketStatus() {
   }, [])
 
   return (
-    <span className="bg-secondary inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium">
+    <span
+      className={cn(
+        'bg-secondary inline-flex w-fit items-center gap-2 rounded-sm border px-3 py-1.5 text-[11px] font-semibold tracking-[0.12em] uppercase',
+        className,
+      )}
+    >
       <span className="relative flex size-2">
         {status === 'open' && (
           <span className="bg-up absolute inline-flex size-full animate-ping rounded-full opacity-60" />

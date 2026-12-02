@@ -1,4 +1,7 @@
 export { AccountMenu } from './components/account-menu'
 export { RequireRole } from './components/require-role'
+export { ResetPasswordForm } from './components/reset-password-form'
+export { SignInForm } from './components/sign-in-form'
+export { SignUpForm } from './components/sign-up-form'
 export { authKeys, useCurrentUser } from './hooks'
 export type { CurrentUser, Role } from './types'

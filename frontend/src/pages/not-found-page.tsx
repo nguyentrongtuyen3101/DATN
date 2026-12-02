@@ -8,7 +8,7 @@ export function NotFoundPage() {
 
   return (
     <div className="py-16 text-center">
-      <h1 className="text-2xl font-semibold">{t('notFound.title')}</h1>
+      <h1 className="display text-5xl">{t('notFound.title')}</h1>
       <p className="text-muted-foreground mt-2">{t('notFound.description')}</p>
       <Button asChild className="mt-6">
         <Link to="/">{t('notFound.backHome')}</Link>

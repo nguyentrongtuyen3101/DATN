@@ -5,11 +5,19 @@ import { useSearchParams } from 'react-router'
 
 import { LoadMoreTrigger } from '@/components/load-more-trigger'
 import { EmptyState, ErrorState, LoadingState } from '@/components/page-state'
+import { SectionHeading } from '@/components/section-heading'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { MarketStatus, TickerCard } from '@/features/market'
+import {
+  AiSignals,
+  Anomalies,
+  LiveQuoteTile,
+  MarketStatus,
+  TickerCard,
+  TILE_GRID,
+} from '@/features/market'
 import {
   SymbolTable,
   useSymbols,
@@ -35,6 +43,14 @@ const TOP_CRYPTO = 10
 const TOP_STOCKS = 10
 
 const ASSET_TYPES: AssetType[] = ['stock', 'crypto', 'index']
+
+// Dải giá trực tiếp ở khối mở đầu: 2 chỉ số chính của sàn VN + 2 coin lớn nhất
+const HERO_QUOTES: { ticker: string; label: string; assetType: AssetType }[] = [
+  { ticker: 'VNINDEX', label: 'VN-Index', assetType: 'index' },
+  { ticker: 'VN30', label: 'VN30', assetType: 'index' },
+  { ticker: 'BTCUSDT', label: 'BTC / USDT', assetType: 'crypto' },
+  { ticker: 'ETHUSDT', label: 'ETH / USDT', assetType: 'crypto' },
+]
 
 // Tab + từ khoá của bảng mã lưu trên URL (?tab=crypto&q=btc): vào chi tiết 1 mã rồi quay lại vẫn đúng tab
 const parseAssetType = (value: string | null, fallback: AssetType): AssetType =>
@@ -63,12 +79,18 @@ function pickTickers(symbols: MarketSymbol[], featured?: string[], top = TOP_CRY
 
 export function HomePage() {
   const { t } = useTranslation()
-  const { hasRole } = useCurrentUser()
+  const { hasRole, isLoading: authLoading } = useCurrentUser()
   // Người dùng chọn quan tâm tiền mã hoá (hồ sơ trên Entra) -> crypto lên đầu, bảng mã mở sẵn tab Crypto
   const profile = useProfile(hasRole('user'))
   const cryptoFirst = profile.data?.investmentMarket === 'crypto'
+  // Số thứ tự section ("01", "02"...) đánh theo đúng thứ tự hiển thị (crypto có thể lên đầu)
+  const order = cryptoFirst
+    ? ['signals', 'anomalies', 'crypto', 'index', 'topStocks', 'browser']
+    : ['signals', 'anomalies', 'index', 'topStocks', 'crypto', 'browser']
+  const indexOf = (key: string) => order.indexOf(key) + 1
   const cryptoSection = (
     <TickerSection
+      index={indexOf('crypto')}
       title={t('market.sections.crypto')}
       assetType="crypto"
       gridClassName="lg:grid-cols-5"
@@ -76,36 +98,91 @@ export function HomePage() {
   )
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('market.overview.title')}</h1>
-          <p className="text-muted-foreground mt-1">{t('market.overview.subtitle')}</p>
-        </div>
-        <MarketStatus />
-      </div>
-
+    <div className="space-y-12">
+      <MarketHero />
       <WatchlistSection />
+      <section className="space-y-4">
+        <SectionHeading
+          index={indexOf('signals')}
+          title={t('market.signals.title')}
+          aside={t('market.signals.hint')}
+        />
+        <AiSignals
+          canView={hasRole('user')}
+          authLoading={authLoading}
+          appetite={profile.data?.riskAppetite || null}
+        />
+      </section>
+      <section className="space-y-4">
+        <SectionHeading
+          index={indexOf('anomalies')}
+          title={t('market.anomalies.title')}
+          aside={t('market.anomalies.hint')}
+        />
+        <Anomalies />
+      </section>
       {cryptoFirst && cryptoSection}
       <TickerSection
+        index={indexOf('index')}
         title={t('market.sections.index')}
         assetType="index"
         featured={FEATURED_INDICES}
         gridClassName="lg:grid-cols-4"
       />
-      <TopStocksSection />
+      <TopStocksSection index={indexOf('topStocks')} />
       {!cryptoFirst && cryptoSection}
-      <SymbolBrowser defaultTab={cryptoFirst ? 'crypto' : 'stock'} />
+      <SymbolBrowser index={indexOf('browser')} defaultTab={cryptoFirst ? 'crypto' : 'stock'} />
     </div>
   )
 }
 
+/**
+ * Khối mở đầu trang: dải cam gọn (tiêu đề + trạng thái phiên) và dải giá trực tiếp của các chỉ số / coin chính,
+ * cập nhật realtime - nhìn là biết ngay thị trường đang lên hay xuống.
+ */
+function MarketHero() {
+  const { t } = useTranslation()
+  return (
+    <section className="overflow-hidden rounded-sm">
+      <div className="bg-orange text-ink flex flex-col gap-4 px-6 pt-6 pb-7 sm:flex-row sm:items-end sm:justify-between sm:px-8">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold tracking-[0.18em] uppercase">
+            {t('market.overview.eyebrow')}
+          </p>
+          <h1 className="display mt-4 text-[clamp(2.4rem,5vw,4.25rem)]">
+            {t('market.overview.title')}
+          </h1>
+          <p className="mt-1 text-sm font-medium opacity-80">{t('market.overview.subtitle')}</p>
+        </div>
+        <MarketStatus className="border-ink/20 bg-ink shrink-0 text-[#f2efe9]" />
+      </div>
+      <div className="bg-ink grid grid-cols-2 divide-white/10 lg:grid-cols-4 lg:divide-x">
+        {HERO_QUOTES.map((q, i) => (
+          <LiveQuoteTile
+            key={q.ticker}
+            ticker={q.ticker}
+            label={q.label}
+            assetType={q.assetType}
+            className={cn(
+              'border-white/10',
+              i % 2 === 1 && 'border-l lg:border-l-0',
+              i >= 2 && 'border-t lg:border-t-0',
+            )}
+          />
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function TickerSection({
+  index,
   title,
   assetType,
   featured,
   gridClassName,
 }: {
+  index: number
   title: string
   assetType: AssetType
   featured?: string[]
@@ -115,20 +192,19 @@ function TickerSection({
   const symbols = useMemo(() => pickTickers(data, featured), [data, featured])
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-        {title}
-      </h2>
+    <section className="space-y-4">
+      <SectionHeading index={index} title={title} />
       {error ? (
         <ErrorState error={error} />
       ) : (
-        <div className={cn('grid grid-cols-2 gap-3', gridClassName)}>
+        <div className={cn(TILE_GRID, 'grid-cols-2', gridClassName)}>
           {isPending
             ? Array.from({ length: featured?.length ?? TOP_CRYPTO }, (_, i) => (
-                <Skeleton key={i} className="h-[178px] rounded-xl" />
+                <Skeleton key={i} className="h-[196px] rounded-none border-r border-b" />
               ))
-            : symbols.map((s) => (
+            : symbols.map((s, i) => (
                 <TickerCard
+                  index={i + 1}
                   key={s.ticker}
                   ticker={s.ticker}
                   name={s.name}
@@ -143,29 +219,29 @@ function TickerSection({
 }
 
 /** Cổ phiếu có giá trị giao dịch lớn nhất phiên gần nhất; chưa có dữ liệu phiên nào thì ẩn mục này. */
-function TopStocksSection() {
+function TopStocksSection({ index }: { index: number }) {
   const { t } = useTranslation()
   const { data = [], isPending, error } = useTopSymbols('stock', TOP_STOCKS)
   if (!isPending && !error && data.length === 0) return null
 
   return (
-    <section className="space-y-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-          {t('market.sections.topStocks')}
-        </h2>
-        <span className="text-muted-foreground text-xs">{t('market.sections.topStocksHint')}</span>
-      </div>
+    <section className="space-y-4">
+      <SectionHeading
+        index={index}
+        title={t('market.sections.topStocks')}
+        aside={t('market.sections.topStocksHint')}
+      />
       {error ? (
         <ErrorState error={error} />
       ) : (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className={cn(TILE_GRID, 'grid-cols-2 lg:grid-cols-5')}>
           {isPending
             ? Array.from({ length: TOP_STOCKS }, (_, i) => (
-                <Skeleton key={i} className="h-[178px] rounded-xl" />
+                <Skeleton key={i} className="h-[196px] rounded-none border-r border-b" />
               ))
-            : data.map((s) => (
+            : data.map((s, i) => (
                 <TickerCard
+                  index={i + 1}
                   key={s.ticker}
                   ticker={s.ticker}
                   name={s.name}
@@ -186,13 +262,12 @@ function WatchlistSection() {
   if (watchlist.length === 0) return null
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-        {t('market.sections.watchlist')}
-      </h2>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {watchlist.map((s) => (
+    <section className="space-y-4">
+      <SectionHeading title={t('market.sections.watchlist')} />
+      <div className={cn(TILE_GRID, 'grid-cols-2 lg:grid-cols-5')}>
+        {watchlist.map((s, i) => (
           <TickerCard
+            index={i + 1}
             key={s.ticker}
             ticker={s.ticker}
             name={s.name}
@@ -205,7 +280,7 @@ function WatchlistSection() {
   )
 }
 
-function SymbolBrowser({ defaultTab }: { defaultTab: AssetType }) {
+function SymbolBrowser({ index: order, defaultTab }: { index: number; defaultTab: AssetType }) {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const assetType = parseAssetType(searchParams.get('tab'), defaultTab)
@@ -251,10 +326,18 @@ function SymbolBrowser({ defaultTab }: { defaultTab: AssetType }) {
     <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <CardTitle>
-          {t('symbols.title')}
-          {!isPending && (
-            <span className="text-muted-foreground ml-2 font-normal">{matched.length}</span>
-          )}
+          <p className="eyebrow flex items-center gap-2">
+            <span aria-hidden="true" className="bg-orange inline-block size-1.5" />
+            {String(order).padStart(2, '0')}
+          </p>
+          <span className="display mt-1 block text-3xl sm:text-4xl">
+            {t('symbols.title')}
+            {!isPending && (
+              <span className="text-muted-foreground ml-3 font-sans text-base font-normal normal-case">
+                {matched.length}
+              </span>
+            )}
+          </span>
         </CardTitle>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Tabs

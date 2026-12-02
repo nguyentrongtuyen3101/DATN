@@ -20,6 +20,8 @@ type MarketHandler struct {
 	calcIndicator  *analytics.CalculateIndicatorUsecase
 	getPredictions *market.GetPredictionsUsecase
 	topSymbols     *market.TopSymbolsUsecase
+	topSignals     *market.TopSignalsUsecase
+	accuracy       *market.PredictionAccuracyUsecase
 }
 
 func NewMarketHandler(
@@ -29,6 +31,8 @@ func NewMarketHandler(
 	calcIndicator *analytics.CalculateIndicatorUsecase,
 	getPredictions *market.GetPredictionsUsecase,
 	topSymbols *market.TopSymbolsUsecase,
+	topSignals *market.TopSignalsUsecase,
+	accuracy *market.PredictionAccuracyUsecase,
 ) *MarketHandler {
 	return &MarketHandler{
 		listSymbols:    listSymbols,
@@ -37,6 +41,8 @@ func NewMarketHandler(
 		calcIndicator:  calcIndicator,
 		getPredictions: getPredictions,
 		topSymbols:     topSymbols,
+		topSignals:     topSignals,
+		accuracy:       accuracy,
 	}
 }
 
@@ -189,6 +195,46 @@ func (h *MarketHandler) GetPredictions(c *gin.Context) {
 		data.Predictions = append(data.Predictions, toPredictionResponse(p))
 	}
 	response.Success(c, http.StatusOK, "", data)
+}
+
+// TopSignals - GET /api/v1/signals?n=8
+// Mỗi mã 1 dự đoán còn hiệu lực, chênh lệch so với giá hiện tại mạnh nhất lên trước (trang chủ: Tín hiệu AI).
+func (h *MarketHandler) TopSignals(c *gin.Context) {
+	var fieldErrs []apperror.FieldError
+	n := parseIntQuery(c, "n", &fieldErrs)
+	if len(fieldErrs) > 0 {
+		response.HandleError(c, apperror.Validation("Tham số không hợp lệ", fieldErrs))
+		return
+	}
+
+	signals, err := h.topSignals.Handle(c.Request.Context(), n)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	data := make([]PredictionSignalResponse, 0, len(signals))
+	for _, s := range signals {
+		data = append(data, toPredictionSignalResponse(s))
+	}
+	response.Success(c, http.StatusOK, "", data)
+}
+
+// GetPredictionAccuracy - GET /api/v1/predictions/:symbol/accuracy?days=7
+// Kiểm chứng dự đoán đã tới hạn so với giá thật: tỉ lệ đúng chiều, sai số, độ phủ của khoảng 80%.
+func (h *MarketHandler) GetPredictionAccuracy(c *gin.Context) {
+	var fieldErrs []apperror.FieldError
+	days := parseIntQuery(c, "days", &fieldErrs)
+	if len(fieldErrs) > 0 {
+		response.HandleError(c, apperror.Validation("Tham số không hợp lệ", fieldErrs))
+		return
+	}
+	ticker := c.Param("symbol")
+	acc, usedDays, err := h.accuracy.Handle(c.Request.Context(), ticker, days)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "", toPredictionAccuracyResponse(ticker, usedDays, acc))
 }
 
 // parseIntQuery đọc query số nguyên dương, để trống = 0 (usecase tự dùng mặc định).

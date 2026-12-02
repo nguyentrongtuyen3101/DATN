@@ -36,6 +36,8 @@ TARGET_CLIP_QUANTILE = 0.005
 # Mô hình mới kém hơn mô hình đang dùng quá mức này (theo skill) thì không thay, trừ khi train với --force
 PROMOTE_TOLERANCE = 0.02
 KEEP_VERSIONS = 2
+# Khoảng dự đoán 80%: mô hình phân vị (quantile regression) dự đoán phân vị 10% và 90% của return
+QUANTILES = (0.1, 0.9)
 
 
 def regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
@@ -86,6 +88,27 @@ def _fit(X: pd.DataFrame, y: pd.Series, times: pd.Series, n_jobs: int, n_estimat
     return model, int(model.best_iteration) + 1
 
 
+def interval_metrics(y_true: np.ndarray, bounds: np.ndarray) -> dict:
+    """coverage: tỉ lệ giá thật nằm trong khoảng dự đoán (mong muốn ~0,8); interval_width: độ rộng TB (log-return)."""
+    y_true = np.asarray(y_true, dtype=float)
+    lo, hi = np.sort(np.asarray(bounds, dtype=float), axis=1).T
+    return {
+        "coverage": float(np.mean((y_true >= lo) & (y_true <= hi))),
+        "interval_width": float(np.mean(hi - lo)),
+    }
+
+
+def fit_quantile(X: pd.DataFrame, y: pd.Series, n_jobs: int, n_estimators: int) -> xgb.XGBRegressor:
+    """1 mô hình, 2 đầu ra: phân vị QUANTILES của return (cận dưới / cận trên khoảng dự đoán)."""
+    model = xgb.XGBRegressor(
+        **{**XGB_PARAMS, "objective": "reg:quantileerror", "n_estimators": n_estimators},
+        quantile_alpha=np.array(QUANTILES),
+        n_jobs=n_jobs,
+    )
+    model.fit(X, _clip_target(y), verbose=False)
+    return model
+
+
 def walk_forward(
     data: pd.DataFrame, features: list[str], horizon: int, n_folds: int = 4, n_jobs: int = 2
 ) -> tuple[list[dict], list[int]]:
@@ -113,6 +136,8 @@ def walk_forward(
 
         model, best = _fit(train[features], train["target"], train["open_time"], n_jobs)
         metrics = regression_metrics(test["target"], model.predict(test[features]))
+        quantile = fit_quantile(train[features], train["target"], n_jobs, best)
+        metrics.update(interval_metrics(test["target"], quantile.predict(test[features])))
         metrics.update(
             fold=i + 1,
             train_rows=int(len(train)),
@@ -121,8 +146,8 @@ def walk_forward(
             n_estimators=best,
         )
         log.info(
-            "  lượt %d: train %d dòng, kiểm tra %d dòng -> dir_acc %.3f, skill %.4f",
-            i + 1, len(train), len(test), metrics["dir_acc"], metrics["skill"],
+            "  lượt %d: train %d dòng, kiểm tra %d dòng -> dir_acc %.3f, skill %.4f, khoảng 80%% phủ %.3f",
+            i + 1, len(train), len(test), metrics["dir_acc"], metrics["skill"], metrics["coverage"],
         )
         folds.append(metrics)
         best_iterations.append(best)
@@ -134,10 +159,10 @@ def summarize(folds: list[dict]) -> dict:
     if not folds:
         return {}
     weights = np.array([f["n"] for f in folds], dtype=float)
-    keys = ["mae", "rmse", "mae_naive", "skill", "dir_acc", "corr"]
+    keys = ["mae", "rmse", "mae_naive", "skill", "dir_acc", "corr", "coverage", "interval_width"]
     out = {"n": int(weights.sum()), "folds": len(folds)}
     for k in keys:
-        values = np.array([f[k] for f in folds], dtype=float)
+        values = np.array([f.get(k, np.nan) for f in folds], dtype=float)
         ok = ~np.isnan(values)
         out[k] = float(np.average(values[ok], weights=weights[ok])) if ok.any() else float("nan")
     return out
@@ -152,7 +177,7 @@ def fit_final(data: pd.DataFrame, features: list[str], best_iterations: list[int
 
 class ModelRegistry:
     """
-    models/<loại tài sản>/<phiên bản>/{model.json, meta.json} + models/<loại>/current.json trỏ tới phiên bản
+    models/<loại tài sản>/<phiên bản>/{model.json, quantile.json, meta.json} + models/<loại>/current.json trỏ tới phiên bản
     đang dùng. Lưu bằng định dạng JSON của XGBoost (an toàn, không chạy code khi nạp như pickle).
     """
 
@@ -178,7 +203,23 @@ class ModelRegistry:
         model.load_model(self._asset_dir(asset) / meta["version"] / "model.json")
         return model, meta
 
-    def save(self, asset: str, model: xgb.XGBRegressor, meta: dict, force: bool = False) -> dict:
+    def load_quantile(self, asset: str, meta: dict) -> xgb.XGBRegressor | None:
+        """Mô hình khoảng dự đoán của phiên bản meta; None với phiên bản cũ chưa có."""
+        path = self._asset_dir(asset) / meta["version"] / "quantile.json"
+        if not path.exists():
+            return None
+        model = xgb.XGBRegressor()
+        model.load_model(path)
+        return model
+
+    def save(
+        self,
+        asset: str,
+        model: xgb.XGBRegressor,
+        meta: dict,
+        force: bool = False,
+        quantile_model: xgb.XGBRegressor | None = None,
+    ) -> dict:
         """Lưu phiên bản mới; chỉ đặt làm phiên bản đang dùng nếu không kém hơn bản cũ (hoặc force)."""
         base = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
         version, n = base, 1
@@ -199,6 +240,8 @@ class ModelRegistry:
         target = self._asset_dir(asset) / version
         target.mkdir(parents=True, exist_ok=True)
         model.save_model(target / "model.json")
+        if quantile_model is not None:
+            quantile_model.save_model(target / "quantile.json")
         (target / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
 
         if meta["promoted"]:

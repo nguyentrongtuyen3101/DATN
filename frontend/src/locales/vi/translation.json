@@ -34,6 +34,91 @@
     "forbidden": {
       "title": "Không có quyền truy cập",
       "description": "Tài khoản của bạn không có quyền dùng chức năng này."
+    },
+    "google": "Đăng nhập với Google",
+    "googleSignUp": "Đăng ký với Google",
+    "backToMarket": "Về trang thị trường (không cần đăng nhập)",
+    "hero": {
+      "eyebrow": "Phân tích & dự đoán thị trường bằng AI",
+      "line1": "Đọc thị trường,",
+      "line2": "đi trước một bước.",
+      "features": {
+        "realtime": "Giá realtime",
+        "forecast": "Dự đoán AI",
+        "anomaly": "Cảnh báo bất thường",
+        "risk": "Hồ sơ rủi ro"
+      }
+    },
+    "form": {
+      "email": "Địa chỉ email",
+      "emailPlaceholder": "ban@vidu.com",
+      "password": "Mật khẩu",
+      "newPassword": "Mật khẩu mới",
+      "confirmPassword": "Nhập lại mật khẩu",
+      "displayName": "Tên hiển thị",
+      "displayNamePlaceholder": "Nguyễn Văn A",
+      "passwordRule": "Ít nhất 8 ký tự, gồm 3 trong 4 loại: chữ hoa, chữ thường, số, ký hiệu.",
+      "showPassword": "Hiện mật khẩu",
+      "hidePassword": "Ẩn mật khẩu",
+      "or": "hoặc"
+    },
+    "signIn": {
+      "eyebrow": "Đăng nhập tài khoản",
+      "title": "Đăng nhập",
+      "submit": "Đăng nhập",
+      "forgot": "Quên mật khẩu?",
+      "noAccount": "Chưa có tài khoản?",
+      "register": "Đăng ký ngay",
+      "expired": "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại."
+    },
+    "signUp": {
+      "eyebrow": "Tạo tài khoản mới",
+      "title": "Đăng ký",
+      "subtitle": "Miễn phí - mở khoá dự đoán AI, tín hiệu và danh sách theo dõi.",
+      "submit": "Tạo tài khoản",
+      "hasAccount": "Đã có tài khoản?",
+      "signIn": "Đăng nhập"
+    },
+    "reset": {
+      "eyebrow": "Khôi phục tài khoản",
+      "title": "Quên mật khẩu",
+      "subtitle": "Nhập email đã đăng ký, chúng tôi sẽ gửi mã xác minh để đặt mật khẩu mới.",
+      "newPasswordSubtitle": "Mã hợp lệ. Đặt mật khẩu mới cho tài khoản của bạn.",
+      "sendCode": "Gửi mã xác minh",
+      "submit": "Đổi mật khẩu & đăng nhập",
+      "remembered": "Đã nhớ mật khẩu?"
+    },
+    "code": {
+      "sent": "Mã xác minh đã được gửi tới",
+      "label": "Mã xác minh",
+      "hint": "Không thấy email? Kiểm tra thư mục Spam / Quảng cáo.",
+      "resend": "Gửi lại mã",
+      "resendIn": "Gửi lại sau {{seconds}}s",
+      "resent": "Đã gửi mã mới.",
+      "verify": "Xác minh"
+    },
+    "attributes": {
+      "displayName": "Tên hiển thị",
+      "givenName": "Tên",
+      "surname": "Họ",
+      "city": "Tỉnh / thành phố",
+      "country": "Quốc gia"
+    },
+    "errors": {
+      "userNotFound": "Không tìm thấy tài khoản với email này.",
+      "wrongPassword": "Email hoặc mật khẩu không đúng.",
+      "invalidEmail": "Email không hợp lệ.",
+      "userExists": "Email này đã có tài khoản - hãy đăng nhập hoặc dùng \"Quên mật khẩu\".",
+      "weakPassword": "Mật khẩu chưa đủ mạnh: ít nhất 8 ký tự, gồm 3 trong 4 loại chữ hoa, chữ thường, số, ký hiệu.",
+      "passwordMismatch": "Hai mật khẩu không khớp.",
+      "invalidCode": "Mã xác minh không đúng.",
+      "expired": "Phiên xác minh đã hết hạn, vui lòng làm lại từ đầu.",
+      "resetRequired": "Tài khoản cần đặt lại mật khẩu - dùng \"Quên mật khẩu\".",
+      "useMicrosoft": "Tài khoản này cần đăng nhập qua trang Microsoft.",
+      "attributes": "Thông tin đăng ký chưa hợp lệ, vui lòng kiểm tra lại.",
+      "notConfigured": "Ứng dụng chưa bật đăng nhập trực tiếp trên Entra (native authentication).",
+      "network": "Không kết nối được máy chủ đăng nhập, vui lòng thử lại.",
+      "generic": "Có lỗi xảy ra, vui lòng thử lại."
     }
   },
   "account": {
@@ -100,7 +185,8 @@
   "market": {
     "overview": {
       "title": "Tổng quan thị trường",
-      "subtitle": "Chứng khoán Việt Nam (SSI) và crypto (Binance)"
+      "subtitle": "Chứng khoán Việt Nam (SSI) và crypto (Binance)",
+      "eyebrow": "Nền tảng phân tích thị trường"
     },
     "sections": {
       "index": "Chỉ số",
@@ -163,7 +249,20 @@
       "vsCurrent": "so với giá hiện tại",
       "accuracy": "Đúng xu hướng (kiểm định)",
       "disclaimer": "Dự đoán từ mô hình học máy, chỉ mang tính tham khảo, không phải khuyến nghị đầu tư.",
-      "help": "Mô hình học máy dự đoán giá tại thời điểm tới dựa trên dữ liệu gần đây. \"Đúng xu hướng\" là tỉ lệ đoán đúng chiều tăng / giảm khi kiểm tra trên dữ liệu quá khứ - trên 50% là tốt hơn đoán ngẫu nhiên. Đừng dùng dự đoán làm căn cứ duy nhất để mua bán."
+      "help": "Mô hình học máy dự đoán giá tại thời điểm tới dựa trên dữ liệu gần đây. \"Đúng xu hướng\" là tỉ lệ đoán đúng chiều tăng / giảm khi kiểm tra trên dữ liệu quá khứ - trên 50% là tốt hơn đoán ngẫu nhiên. Đừng dùng dự đoán làm căn cứ duy nhất để mua bán.",
+      "interval": "Khoảng 80%: {{low}} – {{high}}",
+      "intervalHint": "Theo kiểm định, khoảng 80% trường hợp giá thật nằm trong khoảng này.",
+      "reasonsTitle": "Vì sao mô hình dự đoán như vậy",
+      "pushUp": "đẩy tăng",
+      "pushDown": "đẩy giảm",
+      "accuracyTitle": "Kiểm chứng {{days}} ngày qua",
+      "accuracyDirection": "Đúng chiều",
+      "accuracyError": "Sai số TB",
+      "accuracyCoverage": "Trong khoảng 80%",
+      "accuracyNaive": "đoán \"giá không đổi\": {{value}}",
+      "accuracySamples": "{{count}} dự đoán",
+      "accuracyEmpty": "Chưa có dự đoán nào tới hạn để so với giá thật.",
+      "chartLegend": "Trên biểu đồ (khung 1m / 5m): đường cam nét đứt là giá dự đoán, chấm mờ là khoảng 80%."
     },
     "help": {
       "title": "Cách đọc biểu đồ",
@@ -172,6 +271,73 @@
       "rsi": "RSI (0–100): trên 70 là quá mua (dễ điều chỉnh giảm), dưới 30 là quá bán (dễ hồi phục).",
       "macd": "MACD: đường MACD cắt lên đường tín hiệu là dấu hiệu tăng, cắt xuống là dấu hiệu giảm; cột càng cao, xu hướng càng mạnh.",
       "cryptoRisk": "Tiền mã hoá biến động rất mạnh, có thể tăng giảm hàng chục phần trăm trong ngày - hồ sơ của bạn đang chọn khẩu vị rủi ro thấp."
+    },
+    "signals": {
+      "title": "Tín hiệu AI",
+      "hint": "Dự đoán còn hiệu lực, chênh lệch mạnh nhất so với giá hiện tại",
+      "empty": "Chưa có dự đoán còn hiệu lực. Mô hình cần đủ dữ liệu liên tục gần nhất để dự đoán: khoảng 4 giờ với crypto, khoảng 1 phiên với cổ phiếu và chỉ số.",
+      "fitOnly": "Hợp khẩu vị rủi ro của tôi"
+    },
+    "reasons": {
+      "r": "Giá {{period}} qua {{dir}} {{pct}}",
+      "up": "tăng",
+      "down": "giảm",
+      "period_1": "5 phút",
+      "period_3": "15 phút",
+      "period_6": "30 phút",
+      "period_12": "1 giờ",
+      "period_24": "2 giờ",
+      "vol_12": "Độ biến động 1 giờ qua: {{pct}} mỗi nến",
+      "vol_48": "Độ biến động 4 giờ qua: {{pct}} mỗi nến",
+      "rsi_14": "RSI = {{value}} ({{zone}})",
+      "rsiLow": "quá bán",
+      "rsiHigh": "quá mua",
+      "rsiMid": "trung tính",
+      "macdPos": "MACD trên đường tín hiệu (đà tăng)",
+      "macdNeg": "MACD dưới đường tín hiệu (đà giảm)",
+      "bbLow": "Giá sát dải Bollinger dưới",
+      "bbHigh": "Giá sát dải Bollinger trên",
+      "bbMid": "Giá ở giữa dải Bollinger",
+      "range_pct": "Biên độ nến gần nhất: {{pct}}",
+      "closeHigh": "Nến gần nhất đóng gần đỉnh",
+      "closeLow": "Nến gần nhất đóng gần đáy",
+      "closeMid": "Nến gần nhất đóng ở giữa",
+      "dist_sma_48": "Giá {{dir}} trung bình 4 giờ {{pct}}",
+      "above": "cao hơn",
+      "below": "thấp hơn",
+      "volHigh": "Khối lượng cao bất thường so với 4 giờ qua",
+      "volLow": "Khối lượng thấp so với 4 giờ qua",
+      "volMid": "Khối lượng ở mức bình thường",
+      "vol_ratio_12": "Khối lượng nến gần nhất {{dir}} trung bình 1 giờ",
+      "time_of_day": "Thời điểm trong ngày ({{time}})",
+      "dow": "Ngày trong tuần ({{day}})",
+      "other": "{{feature}} = {{value}}"
+    },
+    "risk": {
+      "title": "Hồ sơ rủi ro",
+      "hint": "Tính từ nến 1 giờ trong 30 ngày gần nhất",
+      "level_low": "Rủi ro thấp",
+      "level_medium": "Rủi ro trung bình",
+      "level_high": "Rủi ro cao",
+      "notEnough": "Chưa đủ dữ liệu để đánh giá rủi ro ({{samples}}/50 nến 1 giờ).",
+      "volatility": "Biến động / năm",
+      "maxDrawdown": "Sụt giảm lớn nhất",
+      "beta": "Beta (so với {{benchmark}})",
+      "correlation": "Tương quan với {{benchmark}}",
+      "fit": "Phù hợp với khẩu vị rủi ro {{appetite}} của bạn",
+      "misfit": "Cao hơn khẩu vị rủi ro {{appetite}} của bạn",
+      "appetite_low": "thấp",
+      "appetite_medium": "trung bình",
+      "appetite_high": "cao",
+      "help": "Biến động càng cao giá dao động càng mạnh. Beta > 1: dao động mạnh hơn thị trường; tương quan gần 1: thường đi cùng chiều thị trường."
+    },
+    "anomalies": {
+      "title": "Biến động bất thường",
+      "hint": "So với khoảng 4 giờ giao dịch gần nhất của chính mã đó",
+      "empty": "Chưa phát hiện biến động bất thường trong 20 phút qua.",
+      "volume_spike": "Khối lượng gấp {{ratio}} lần trung bình",
+      "price_move": "Giá {{dir}} {{pct}} trong 5 phút",
+      "at": "lúc {{time}}"
     }
   },
   "symbols": {
@@ -215,7 +381,8 @@
     "tabs": {
       "system": "Hệ thống",
       "users": "Người dùng",
-      "stats": "Thống kê"
+      "stats": "Thống kê",
+      "ml": "Mô hình AI"
     },
     "system": {
       "checkedAt": "Cập nhật {{time}} · tự làm mới mỗi 10 giây",
@@ -284,6 +451,93 @@
         "45-54": "45–54",
         "55+": "Từ 55"
       }
+    },
+    "ml": {
+      "refreshNote": "Tự làm mới mỗi phút. Mô hình tự train lại lúc 02:00 hằng đêm.",
+      "serviceDown": "Không kết nối được ML service: {{error}}",
+      "health": {
+        "good": "Tốt",
+        "info": "Lưu ý",
+        "warning": "Cần chú ý",
+        "critical": "Có vấn đề"
+      },
+      "noModel": "Chưa có mô hình",
+      "trainedAt": "Train {{time}}",
+      "horizon": "Dự đoán {{horizon}} nến {{timeframe}} tới",
+      "metrics": {
+        "dirAcc": "Đúng chiều",
+        "dirAccHint": "50% = đoán bừa · tốt từ 52%",
+        "skill": "Skill",
+        "skillHint": "> 0 = tốt hơn \"giá không đổi\"",
+        "coverage": "Khoảng 80%",
+        "coverageHint": "nên trong 70–90%",
+        "corr": "Tương quan",
+        "corrHint": "giữa dự đoán và thực tế"
+      },
+      "data": "Dữ liệu train",
+      "rows": "{{rows}} mẫu · {{symbols}} mã",
+      "range": "{{from}} → {{to}} ({{days}} ngày)",
+      "activity": "Dự đoán",
+      "lastPrediction": "Lần cuối {{time}}",
+      "lastHour": "{{count}} dự đoán trong 1 giờ qua",
+      "never": "chưa có",
+      "features": "Đặc trưng quan trọng nhất",
+      "calendar": "lịch",
+      "folds": "Từng lượt kiểm tra (walk-forward)",
+      "fold": "Lượt",
+      "samples": "Mẫu",
+      "runs": "Lịch sử train",
+      "runsEmpty": "Chưa có lịch sử. Hệ thống bắt đầu ghi từ lần train tới (02:00 sáng).",
+      "when": "Thời điểm",
+      "status": "Kết quả",
+      "message": "Ghi chú",
+      "runStatus": {
+        "promoted": "Đang dùng",
+        "kept_old": "Giữ bản cũ",
+        "not_enough_data": "Thiếu dữ liệu",
+        "failed": "Lỗi"
+      },
+      "warnings": "Cảnh báo",
+      "noWarnings": "Không có cảnh báo: mô hình đang ổn.",
+      "warning": {
+        "last_run_failed": "Lần train gần nhất ({{at}}) bị lỗi: {{message}}. Xem log ML service.",
+        "last_run_not_enough_data": "Lần train gần nhất ({{at}}) không đủ dữ liệu: {{message}}",
+        "last_run_kept_old": "Lần train gần nhất ({{at}}) cho kết quả kém hơn nên hệ thống giữ mô hình cũ.",
+        "no_model": "Chưa có mô hình. ML service sẽ tự train khi đủ dữ liệu.",
+        "dir_below_random": "Đúng chiều chỉ {{dirAcc}}, kém hơn tung đồng xu (50%): mô hình chưa học được quy luật.",
+        "dir_weak": "Đúng chiều {{dirAcc}}, mới nhỉnh hơn đoán bừa (mục tiêu từ {{target}}).",
+        "skill_not_positive": "Skill {{skill}}: sai số còn lớn hơn cách đoán đơn giản \"giá không đổi\".",
+        "no_interval": "Mô hình chưa có khoảng dự đoán 80% (sẽ có từ lần train tới).",
+        "coverage_off": "Giá thật chỉ nằm trong khoảng 80% ở {{coverage}} số lần (nên 70–90%): khoảng dự đoán chưa chuẩn.",
+        "calendar_heavy": "{{share}} độ quan trọng nằm ở giờ trong ngày / thứ trong tuần: mô hình đang \"học thuộc lịch\", dấu hiệu dữ liệu còn ít.",
+        "unstable_folds": "Đúng chiều dao động mạnh giữa các lượt kiểm tra ({{min}} – {{max}}): kết quả chưa ổn định.",
+        "little_data": "Mới có {{days}} ngày dữ liệu (nên từ {{need}} ngày): kết quả chưa đủ tin cậy.",
+        "stale_model": "Mô hình train {{trainedAt}}, đã quá 36 giờ chưa train lại: kiểm tra job train 02:00.",
+        "no_recent_predictions": "Không có dự đoán mới trong 30 phút qua (lần cuối: {{lastAt}}): kiểm tra ML service."
+      },
+      "feature": {
+        "r_1": "Return 5 phút",
+        "r_3": "Return 15 phút",
+        "r_6": "Return 30 phút",
+        "r_12": "Return 1 giờ",
+        "r_24": "Return 2 giờ",
+        "vol_12": "Biến động 1 giờ",
+        "vol_48": "Biến động 4 giờ",
+        "rsi_14": "RSI 14",
+        "macd_hist": "MACD histogram",
+        "bb_pctb": "Vị trí Bollinger",
+        "range_pct": "Biên độ nến",
+        "close_pos": "Vị trí giá đóng",
+        "dist_sma_48": "Cách TB 4 giờ",
+        "vol_z_48": "Khối lượng (z-score)",
+        "vol_ratio_12": "Khối lượng / TB 1 giờ",
+        "tod_sin": "Giờ trong ngày (sin)",
+        "tod_cos": "Giờ trong ngày (cos)",
+        "dow": "Thứ trong tuần"
+      },
+      "copy": "Copy báo cáo",
+      "copied": "Đã copy",
+      "copyFailed": "Không copy được"
     }
   }
 }

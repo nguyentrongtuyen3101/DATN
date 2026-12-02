@@ -1,0 +1,44 @@
+server {
+  listen 80;
+  root /usr/share/nginx/html;
+
+  location /api/ {
+    proxy_pass http://backend:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    # Giá realtime (SSE): không gom đệm, giữ kết nối lâu
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 1h;
+  }
+
+  # API đăng nhập native của Entra (form đăng nhập / đăng ký tự code) không hỗ trợ CORS
+  # -> trình duyệt gọi cùng origin /auth-api/..., nginx chuyển tiếp sang https://<tenant>.ciamlogin.com/<tenant-id>/...
+  # Biến VITE_ENTRA_AUTHORITY được image nginx điền từ biến môi trường lúc khởi động (envsubst, xem Dockerfile).
+  location /auth-api/ {
+    proxy_pass ${VITE_ENTRA_AUTHORITY}/;
+    proxy_ssl_server_name on;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    # Không gửi cookie của app sang Entra
+    proxy_set_header Cookie "";
+    # Bỏ Origin: với Entra đây là app "public client" gọi trực tiếp. Còn Origin thì refresh token của đăng nhập
+    # native bị coi là đổi cross-origin -> AADSTS9002326 (chỉ token kiểu SPA mới được phép)
+    proxy_set_header Origin "";
+  }
+
+  # File build có hash trong tên -> cache lâu
+  location /assets/ {
+    expires 1y;
+    add_header Cache-Control "public, immutable";
+    try_files $uri =404;
+  }
+
+  # SPA: mọi đường dẫn khác trả index.html cho React Router
+  location / {
+    add_header Cache-Control "no-cache";
+    try_files $uri $uri/ /index.html;
+  }
+}

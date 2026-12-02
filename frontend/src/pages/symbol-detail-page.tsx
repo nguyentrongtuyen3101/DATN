@@ -15,6 +15,7 @@ import {
   CandleChart,
   PredictionCard,
   PriceChange,
+  RiskCard,
   computeChange,
   formatPrice,
   formatTime,
@@ -23,6 +24,7 @@ import {
   useCandles,
   useIndicator,
   useLatestPrice,
+  usePredictions,
   type IndicatorData,
   type IndicatorType,
   type Timeframe,
@@ -60,7 +62,7 @@ export function SymbolDetailPage() {
   if (!symbol) {
     return (
       <div className="py-16 text-center">
-        <h1 className="text-2xl font-semibold">{t('market.detail.notFound.title', { ticker })}</h1>
+        <h1 className="display text-4xl">{t('market.detail.notFound.title', { ticker })}</h1>
         <p className="text-muted-foreground mt-2">{t('market.detail.notFound.description')}</p>
         <Button asChild className="mt-6">
           <Link to="/">{t('market.detail.back')}</Link>
@@ -116,6 +118,11 @@ function SymbolDetail({ symbol }: { symbol: MarketSymbol }) {
         authLoading={authLoading}
         showHelp={beginner}
       />
+      <RiskCard
+        ticker={symbol.ticker}
+        appetite={profile.data?.riskAppetite || null}
+        showHelp={beginner}
+      />
     </div>
   )
 }
@@ -144,7 +151,7 @@ function QuoteHeader({ symbol }: { symbol: MarketSymbol }) {
             size="lg"
             className="mr-1"
           />
-          <h1 className="text-2xl font-semibold tracking-tight">{symbol.ticker}</h1>
+          <h1 className="display text-4xl sm:text-5xl">{symbol.ticker}</h1>
           <Badge variant="outline">{symbol.exchange}</Badge>
           <Badge variant="secondary">{t(`symbols.assetType.${symbol.assetType}`)}</Badge>
           <div className="ml-1">
@@ -157,12 +164,7 @@ function QuoteHeader({ symbol }: { symbol: MarketSymbol }) {
           {price.isPending ? (
             <Skeleton className="h-9 w-40" />
           ) : (
-            <span
-              className={cn(
-                'text-3xl font-semibold tracking-tight tabular-nums',
-                !quote && 'text-muted-foreground',
-              )}
-            >
+            <span className={cn('display text-5xl sm:text-6xl', !quote && 'text-muted-foreground')}>
               {quote ? fmt(quote.price) : EMPTY}
             </span>
           )}
@@ -177,7 +179,7 @@ function QuoteHeader({ symbol }: { symbol: MarketSymbol }) {
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-8 gap-y-4 text-sm sm:grid-cols-4">
         <Stat label={t('market.detail.stats.open')}>{session ? fmt(session.open) : EMPTY}</Stat>
         <Stat label={t('market.detail.stats.high')}>{session ? fmt(session.high) : EMPTY}</Stat>
         <Stat label={t('market.detail.stats.low')}>{session ? fmt(session.low) : EMPTY}</Stat>
@@ -192,8 +194,10 @@ function QuoteHeader({ symbol }: { symbol: MarketSymbol }) {
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="font-medium tabular-nums">{children}</dd>
+      <dt className="text-muted-foreground text-[11px] font-semibold tracking-[0.14em] uppercase">
+        {label}
+      </dt>
+      <dd className="display mt-1 text-2xl">{children}</dd>
     </div>
   )
 }
@@ -209,6 +213,8 @@ function ChartCard({ symbol, beginner }: { symbol: MarketSymbol; beginner: boole
   const canUseIndicators = hasRole('user')
 
   const candles = useCandles(symbol.ticker, timeframe, CANDLE_LIMIT)
+  // Dự đoán vẽ đè lên biểu đồ - cùng truy vấn với thẻ Dự đoán AI bên dưới (dùng chung cache)
+  const predictions = usePredictions(symbol.ticker, canUseIndicators)
   // Số lần gọi hook cố định; chỉ báo nào chưa bật thì query không chạy
   const queries = {
     bb: useIndicator(
@@ -339,6 +345,7 @@ function ChartCard({ symbol, beginner }: { symbol: MarketSymbol; beginner: boole
             timeframe={timeframe}
             // Mã không theo dõi không có giá realtime -> khỏi chiếm chỗ trong luồng SSE
             live={symbol.tracked}
+            forecast={predictions.data}
           />
         )}
 

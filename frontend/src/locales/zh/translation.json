@@ -34,6 +34,91 @@
     "forbidden": {
       "title": "无访问权限",
       "description": "您的账户无权使用此功能。"
+    },
+    "google": "使用 Google 登录",
+    "googleSignUp": "使用 Google 注册",
+    "backToMarket": "返回行情页（无需登录）",
+    "hero": {
+      "eyebrow": "AI 市场分析与预测",
+      "line1": "读懂市场，",
+      "line2": "领先一步。",
+      "features": {
+        "realtime": "实时价格",
+        "forecast": "AI 预测",
+        "anomaly": "异常提醒",
+        "risk": "风险画像"
+      }
+    },
+    "form": {
+      "email": "电子邮箱",
+      "emailPlaceholder": "you@example.com",
+      "password": "密码",
+      "newPassword": "新密码",
+      "confirmPassword": "确认密码",
+      "displayName": "显示名称",
+      "displayNamePlaceholder": "张三",
+      "passwordRule": "至少 8 个字符，包含大写字母、小写字母、数字、符号中的 3 种。",
+      "showPassword": "显示密码",
+      "hidePassword": "隐藏密码",
+      "or": "或"
+    },
+    "signIn": {
+      "eyebrow": "账户登录",
+      "title": "登录",
+      "submit": "登录",
+      "forgot": "忘记密码？",
+      "noAccount": "还没有账户？",
+      "register": "立即注册",
+      "expired": "登录已过期，请重新登录。"
+    },
+    "signUp": {
+      "eyebrow": "创建新账户",
+      "title": "注册",
+      "subtitle": "免费 - 解锁 AI 预测、信号和自选列表。",
+      "submit": "创建账户",
+      "hasAccount": "已有账户？",
+      "signIn": "登录"
+    },
+    "reset": {
+      "eyebrow": "找回账户",
+      "title": "忘记密码",
+      "subtitle": "输入注册邮箱，我们将发送验证码以设置新密码。",
+      "newPasswordSubtitle": "验证码正确。请为您的账户设置新密码。",
+      "sendCode": "发送验证码",
+      "submit": "修改密码并登录",
+      "remembered": "想起密码了？"
+    },
+    "code": {
+      "sent": "验证码已发送至",
+      "label": "验证码",
+      "hint": "没收到邮件？请检查垃圾邮件 / 推广邮件文件夹。",
+      "resend": "重新发送",
+      "resendIn": "{{seconds}} 秒后可重发",
+      "resent": "已发送新的验证码。",
+      "verify": "验证"
+    },
+    "attributes": {
+      "displayName": "显示名称",
+      "givenName": "名",
+      "surname": "姓",
+      "city": "省 / 市",
+      "country": "国家"
+    },
+    "errors": {
+      "userNotFound": "未找到使用此邮箱的账户。",
+      "wrongPassword": "邮箱或密码不正确。",
+      "invalidEmail": "邮箱地址无效。",
+      "userExists": "此邮箱已注册 - 请登录或使用“忘记密码”。",
+      "weakPassword": "密码强度不足：至少 8 个字符，包含大写字母、小写字母、数字、符号中的 3 种。",
+      "passwordMismatch": "两次输入的密码不一致。",
+      "invalidCode": "验证码不正确。",
+      "expired": "验证已过期，请重新开始。",
+      "resetRequired": "此账户需要重置密码 - 请使用“忘记密码”。",
+      "useMicrosoft": "此账户需要通过 Microsoft 页面登录。",
+      "attributes": "注册信息无效，请检查。",
+      "notConfigured": "此应用尚未在 Entra 上启用直接登录（native authentication）。",
+      "network": "无法连接登录服务器，请重试。",
+      "generic": "出现错误，请重试。"
     }
   },
   "account": {
@@ -100,7 +185,8 @@
   "market": {
     "overview": {
       "title": "市场概览",
-      "subtitle": "越南股市（SSI）与加密货币（Binance）"
+      "subtitle": "越南股市（SSI）与加密货币（Binance）",
+      "eyebrow": "市场分析平台"
     },
     "sections": {
       "index": "指数",
@@ -163,7 +249,20 @@
       "vsCurrent": "相对当前价格",
       "accuracy": "方向准确率（回测）",
       "disclaimer": "机器学习预测仅供参考，不构成投资建议。",
-      "help": "机器学习模型根据近期数据预测目标时间的价格。\"方向准确率\"是在历史数据上检验时猜对涨跌方向的比例——高于 50% 即优于随机猜测。请勿将预测作为买卖的唯一依据。"
+      "help": "机器学习模型根据近期数据预测目标时间的价格。\"方向准确率\"是在历史数据上检验时猜对涨跌方向的比例——高于 50% 即优于随机猜测。请勿将预测作为买卖的唯一依据。",
+      "interval": "80% 区间：{{low}} – {{high}}",
+      "intervalHint": "回测中约 80% 的情况下实际价格落在此区间内。",
+      "reasonsTitle": "模型为何这样预测",
+      "pushUp": "推动上涨",
+      "pushDown": "推动下跌",
+      "accuracyTitle": "近 {{days}} 天验证",
+      "accuracyDirection": "方向正确",
+      "accuracyError": "平均误差",
+      "accuracyCoverage": "落在 80% 区间",
+      "accuracyNaive": "\"价格不变\" 猜测：{{value}}",
+      "accuracySamples": "{{count}} 条预测",
+      "accuracyEmpty": "暂无已到期的预测可与实际价格比较。",
+      "chartLegend": "图表上（1m / 5m）：橙色虚线为预测价格，淡色点为 80% 区间。"
     },
     "help": {
       "title": "如何看图",
@@ -172,6 +271,73 @@
       "rsi": "RSI（0–100）：高于 70 为超买（可能回调），低于 30 为超卖（可能反弹）。",
       "macd": "MACD：MACD 线上穿信号线是看涨信号，下穿是看跌信号；柱子越高趋势越强。",
       "cryptoRisk": "加密货币波动极大，一天内可能涨跌数十个百分点——您的资料设置为低风险偏好。"
+    },
+    "signals": {
+      "title": "AI 信号",
+      "hint": "当前有效、与现价偏离最大的预测",
+      "empty": "暂无有效预测。模型需要足够的近期连续数据：加密货币约 4 小时，股票和指数约一个交易时段。",
+      "fitOnly": "符合我的风险偏好"
+    },
+    "reasons": {
+      "r": "近 {{period}} 价格{{dir}} {{pct}}",
+      "up": "上涨",
+      "down": "下跌",
+      "period_1": "5 分钟",
+      "period_3": "15 分钟",
+      "period_6": "30 分钟",
+      "period_12": "1 小时",
+      "period_24": "2 小时",
+      "vol_12": "近 1 小时波动率：每根 K 线 {{pct}}",
+      "vol_48": "近 4 小时波动率：每根 K 线 {{pct}}",
+      "rsi_14": "RSI = {{value}}（{{zone}}）",
+      "rsiLow": "超卖",
+      "rsiHigh": "超买",
+      "rsiMid": "中性",
+      "macdPos": "MACD 位于信号线上方（上涨动能）",
+      "macdNeg": "MACD 位于信号线下方（下跌动能）",
+      "bbLow": "价格接近布林带下轨",
+      "bbHigh": "价格接近布林带上轨",
+      "bbMid": "价格位于布林带中部",
+      "range_pct": "最近一根 K 线振幅：{{pct}}",
+      "closeHigh": "最近一根 K 线收于高位",
+      "closeLow": "最近一根 K 线收于低位",
+      "closeMid": "最近一根 K 线收于中部",
+      "dist_sma_48": "价格{{dir}} 4 小时均价 {{pct}}",
+      "above": "高于",
+      "below": "低于",
+      "volHigh": "成交量较近 4 小时异常放大",
+      "volLow": "成交量较近 4 小时偏低",
+      "volMid": "成交量正常",
+      "vol_ratio_12": "最近成交量{{dir}} 1 小时均量",
+      "time_of_day": "交易时段（{{time}}）",
+      "dow": "星期（{{day}}）",
+      "other": "{{feature}} = {{value}}"
+    },
+    "risk": {
+      "title": "风险概况",
+      "hint": "根据近 30 天的 1 小时 K 线计算",
+      "level_low": "低风险",
+      "level_medium": "中等风险",
+      "level_high": "高风险",
+      "notEnough": "数据不足，暂无法评估风险（{{samples}}/50 根 1 小时 K 线）。",
+      "volatility": "年化波动率",
+      "maxDrawdown": "最大回撤",
+      "beta": "Beta（相对 {{benchmark}}）",
+      "correlation": "与 {{benchmark}} 的相关性",
+      "fit": "符合您的{{appetite}}风险偏好",
+      "misfit": "高于您的{{appetite}}风险偏好",
+      "appetite_low": "低",
+      "appetite_medium": "中等",
+      "appetite_high": "高",
+      "help": "波动率越高价格起伏越大。Beta > 1：波动大于大盘；相关性接近 1：通常与大盘同向。"
+    },
+    "anomalies": {
+      "title": "异常波动",
+      "hint": "与该代码自身近约 4 个交易小时相比",
+      "empty": "近 20 分钟未发现异常波动。",
+      "volume_spike": "成交量为均值的 {{ratio}} 倍",
+      "price_move": "5 分钟内价格{{dir}} {{pct}}",
+      "at": "{{time}}"
     }
   },
   "symbols": {
@@ -215,7 +381,8 @@
     "tabs": {
       "system": "系统",
       "users": "用户",
-      "stats": "统计"
+      "stats": "统计",
+      "ml": "AI 模型"
     },
     "system": {
       "checkedAt": "更新于 {{time}} · 每 10 秒自动刷新",
@@ -284,6 +451,93 @@
         "45-54": "45–54",
         "55+": "55 岁以上"
       }
+    },
+    "ml": {
+      "refreshNote": "每分钟自动刷新。模型每晚 02:00 自动重新训练。",
+      "serviceDown": "无法连接 ML 服务：{{error}}",
+      "health": {
+        "good": "良好",
+        "info": "提示",
+        "warning": "需关注",
+        "critical": "有问题"
+      },
+      "noModel": "暂无模型",
+      "trainedAt": "训练于 {{time}}",
+      "horizon": "预测未来 {{horizon}} 根 {{timeframe}} K 线",
+      "metrics": {
+        "dirAcc": "方向准确率",
+        "dirAccHint": "50% = 随机猜测 · 52% 以上为好",
+        "skill": "Skill",
+        "skillHint": "> 0 = 优于\"价格不变\"",
+        "coverage": "80% 区间",
+        "coverageHint": "应在 70–90%",
+        "corr": "相关性",
+        "corrHint": "预测与实际"
+      },
+      "data": "训练数据",
+      "rows": "{{rows}} 个样本 · {{symbols}} 个代码",
+      "range": "{{from}} → {{to}}（{{days}} 天）",
+      "activity": "预测",
+      "lastPrediction": "最近 {{time}}",
+      "lastHour": "近 1 小时 {{count}} 条预测",
+      "never": "无",
+      "features": "最重要的特征",
+      "calendar": "日历",
+      "folds": "滚动验证各轮结果",
+      "fold": "轮次",
+      "samples": "样本",
+      "runs": "训练历史",
+      "runsEmpty": "暂无历史，将从下一次训练（02:00）开始记录。",
+      "when": "时间",
+      "status": "结果",
+      "message": "备注",
+      "runStatus": {
+        "promoted": "使用中",
+        "kept_old": "保留旧模型",
+        "not_enough_data": "数据不足",
+        "failed": "失败"
+      },
+      "warnings": "警告",
+      "noWarnings": "无警告：模型状态良好。",
+      "warning": {
+        "last_run_failed": "最近一次训练（{{at}}）失败：{{message}}。请查看 ML 服务日志。",
+        "last_run_not_enough_data": "最近一次训练（{{at}}）数据不足：{{message}}",
+        "last_run_kept_old": "最近一次训练（{{at}}）结果更差，已保留旧模型。",
+        "no_model": "暂无模型。数据足够后 ML 服务会自动训练。",
+        "dir_below_random": "方向准确率仅 {{dirAcc}}，低于随机猜测（50%）：模型尚未学到规律。",
+        "dir_weak": "方向准确率 {{dirAcc}}，仅略高于随机（目标 {{target}} 以上）。",
+        "skill_not_positive": "Skill {{skill}}：误差大于简单的\"价格不变\"猜测。",
+        "no_interval": "模型暂无 80% 预测区间（下一次训练后提供）。",
+        "coverage_off": "实际价格仅有 {{coverage}} 落在 80% 区间内（应为 70–90%）：区间不够准确。",
+        "calendar_heavy": "{{share}} 的重要性来自时段 / 星期：模型在\"记忆日历\"，说明数据仍偏少。",
+        "unstable_folds": "各轮方向准确率波动较大（{{min}} – {{max}}）：结果尚不稳定。",
+        "little_data": "仅有 {{days}} 天数据（应至少 {{need}} 天）：结果尚不可靠。",
+        "stale_model": "模型训练于 {{trainedAt}}，已超过 36 小时未重新训练：请检查 02:00 训练任务。",
+        "no_recent_predictions": "近 30 分钟没有新预测（最近：{{lastAt}}）：请检查 ML 服务。"
+      },
+      "feature": {
+        "r_1": "5 分钟收益",
+        "r_3": "15 分钟收益",
+        "r_6": "30 分钟收益",
+        "r_12": "1 小时收益",
+        "r_24": "2 小时收益",
+        "vol_12": "1 小时波动",
+        "vol_48": "4 小时波动",
+        "rsi_14": "RSI 14",
+        "macd_hist": "MACD 柱",
+        "bb_pctb": "布林带位置",
+        "range_pct": "K 线振幅",
+        "close_pos": "收盘位置",
+        "dist_sma_48": "距 4 小时均价",
+        "vol_z_48": "成交量（z 值）",
+        "vol_ratio_12": "成交量 / 1 小时均量",
+        "tod_sin": "时段（sin）",
+        "tod_cos": "时段（cos）",
+        "dow": "星期"
+      },
+      "copy": "复制报告",
+      "copied": "已复制",
+      "copyFailed": "复制失败"
     }
   }
 }

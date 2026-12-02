@@ -22,7 +22,14 @@ import { cn } from '@/lib/utils'
 import { createCrosshairTimeFormatter, createTickMarkFormatter, toChartTime } from '../chart-time'
 import { useLivePrice } from '../hooks'
 import { formatPrice, priceDigits } from '../quote'
-import type { Candle, IndicatorPoint, IndicatorType, LatestPrice, Timeframe } from '../types'
+import type {
+  Candle,
+  IndicatorPoint,
+  IndicatorType,
+  LatestPrice,
+  Prediction,
+  Timeframe,
+} from '../types'
 
 export type IndicatorData = Partial<Record<IndicatorType, IndicatorPoint[]>>
 
@@ -35,12 +42,20 @@ type CandleChartProps = {
   timeframe: Timeframe
   /** Cập nhật nến cuối theo giá realtime (SSE). Mặc định bật. */
   live?: boolean
+  /**
+   * Dự đoán của mô hình (cũ + đang chờ tới hạn) vẽ đè lên giá: đường giá dự đoán tại từng thời điểm và khoảng
+   * 80%. Chỉ vẽ ở khung 1m / 5m - thời điểm dự đoán là ranh giới nến 5 phút, khung lớn hơn sẽ lệch cột.
+   */
+  forecast?: Prediction[]
   className?: string
 }
+
+const FORECAST_TIMEFRAMES: Timeframe[] = ['1m', '5m']
 
 type ChartSeries = {
   candles: ISeriesApi<'Candlestick'>
   volume: ISeriesApi<'Histogram'>
+  forecast: { mid: ISeriesApi<'Line'>; upper: ISeriesApi<'Line'>; lower: ISeriesApi<'Line'> }
   bb?: { upper: ISeriesApi<'Line'>; middle: ISeriesApi<'Line'>; lower: ISeriesApi<'Line'> }
   rsi?: ISeriesApi<'Line'>
   macd?: {
@@ -115,19 +130,58 @@ type LiveBar = {
   volume: number
 }
 
+/** Snapshot index gần nhất đã nhận; base = snapshot cuối của phút trước trong cùng ngày (null: chưa thấy). */
+type IndexSnapshot = {
+  ticker: string
+  minute: number // giây, giờ VN (toChartTime), đầu phút
+  price: number
+  cumVolume: number
+  base: { price: number; cumVolume: number } | null
+}
+
 /**
- * Ghép 1 tick realtime vào nến cuối. Tick luôn là nến 1 phút (index: snapshot đầu phút), thời điểm đã
- * dịch sang giờ VN (toChartTime) nên chia khung bằng phép chia lấy dư là đúng cả với nến ngày.
+ * Index chỉ có 1 snapshot / phút, không OHLC, volume là lũy kế trong ngày -> đổi thành nến 1 phút như cổ phiếu,
+ * khớp cách backend gộp nến: open = snapshot phút trước (cùng ngày), volume = phần lũy kế tăng thêm.
+ * Vừa mở trang (chưa thấy snapshot phút trước) thì open = chính nó, chưa biết volume (null).
+ * Trả về null nếu snapshot cũ hơn snapshot đã nhận.
+ */
+function indexTickToBar(prev: IndexSnapshot | null, tick: LatestPrice) {
+  const shifted = toChartTime(tick.recordedAt)
+  const minute = shifted - (shifted % 60)
+  const same = prev?.ticker === tick.ticker ? prev : null
+  if (same && minute < same.minute) return null
+
+  let base: IndexSnapshot['base'] = null
+  if (same && minute === same.minute) base = same.base
+  else if (same && Math.floor(same.minute / 86_400) === Math.floor(minute / 86_400)) {
+    base = { price: same.price, cumVolume: same.cumVolume }
+  }
+
+  const open = base?.price ?? tick.price
+  return {
+    snapshot: { ticker: tick.ticker, minute, price: tick.price, cumVolume: tick.volume, base },
+    tick: {
+      ...tick,
+      open,
+      high: Math.max(open, tick.price),
+      low: Math.min(open, tick.price),
+    },
+    volume: base ? Math.max(0, tick.volume - base.cumVolume) : null,
+  }
+}
+
+/**
+ * Ghép 1 tick realtime (luôn là nến 1 phút, index đã đổi qua indexTickToBar) vào nến cuối. Thời điểm đã dịch
+ * sang giờ VN (toChartTime) nên chia khung bằng phép chia lấy dư là đúng cả với nến ngày.
  * Trả về null nếu tick cũ hơn nến cuối.
- * Khối lượng: khung 1m thay hẳn (volume nến 1 phút là số lũy kế của phút đó); index lấy lớn nhất (lũy kế
- * trong ngày); khung lớn hơn của cổ phiếu / crypto giữ nguyên tới lần tải lại kế tiếp - cộng dồn từng tick
- * sẽ tính trùng phần volume của phút đó đã nằm sẵn trong nến tải từ API.
+ * volume: khối lượng của phút đó (null: chưa biết). Khung 1m thay hẳn; khung lớn hơn giữ nguyên tới lần tải lại
+ * kế tiếp - cộng dồn từng tick sẽ tính trùng phần volume của phút đó đã nằm sẵn trong nến tải từ API.
  */
 function mergeTick(
   prev: LiveBar | null,
   tick: LatestPrice,
   timeframe: Timeframe,
-  assetType: AssetType,
+  volume: number | null,
 ): LiveBar | null {
   const shifted = toChartTime(tick.recordedAt)
   const time = (shifted - (shifted % TIMEFRAME_SECONDS[timeframe])) as UTCTimestamp
@@ -136,13 +190,9 @@ function mergeTick(
   const low = tick.low ?? price
 
   if (!prev || time > prev.time) {
-    return { time, open: tick.open ?? price, high, low, close: price, volume: tick.volume }
+    return { time, open: tick.open ?? price, high, low, close: price, volume: volume ?? 0 }
   }
   if (time < prev.time) return null
-
-  let volume = prev.volume
-  if (assetType === 'index') volume = Math.max(prev.volume, tick.volume)
-  else if (timeframe === '1m') volume = tick.volume
 
   return {
     time,
@@ -150,7 +200,7 @@ function mergeTick(
     high: Math.max(prev.high, high),
     low: Math.min(prev.low, low),
     close: price,
-    volume,
+    volume: timeframe === '1m' && volume != null ? volume : prev.volume,
   }
 }
 
@@ -166,6 +216,7 @@ export function CandleChart({
   assetType,
   timeframe,
   live = true,
+  forecast,
   className,
 }: CandleChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -174,6 +225,7 @@ export function CandleChart({
   const fittedRef = useRef(false)
   const liveBarRef = useRef<LiveBar | null>(null)
   const lastTickRef = useRef<LatestPrice | null>(null)
+  const indexSnapshotRef = useRef<IndexSnapshot | null>(null)
   const { theme } = useTheme()
   const { intlLocale } = useLanguage()
 
@@ -218,7 +270,19 @@ export function CandleChart({
     )
     chart.priceScale(VOLUME_SCALE, 0).applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } })
 
-    const series: ChartSeries = { candles: candleSeries, volume }
+    const series: ChartSeries = {
+      candles: candleSeries,
+      volume,
+      forecast: {
+        mid: chart.addSeries(
+          LineSeries,
+          { ...quietLine, lineWidth: 2, lineStyle: LineStyle.Dashed, pointMarkersVisible: true },
+          0,
+        ),
+        upper: chart.addSeries(LineSeries, { ...quietLine, lineStyle: LineStyle.Dotted }, 0),
+        lower: chart.addSeries(LineSeries, { ...quietLine, lineStyle: LineStyle.Dotted }, 0),
+      },
+    }
 
     if (enabled.includes('bb')) {
       series.bb = {
@@ -314,6 +378,11 @@ export function CandleChart({
       priceFormat: priceFormatFor(assetType, samplePrice, intlLocale),
     })
     applyIndicatorColors(series, p, assetType, samplePrice, intlLocale)
+    const forecastFormat = priceFormatFor(assetType, samplePrice, intlLocale)
+    series.forecast.mid.applyOptions({ color: p.accent, priceFormat: forecastFormat })
+    for (const bound of [series.forecast.upper, series.forecast.lower]) {
+      bound.applyOptions({ color: withAlpha(p.accent, 0.55), priceFormat: forecastFormat })
+    }
     // Đổi màu khối lượng theo hướng nến cần dữ liệu -> làm ở effect 3
   }, [theme, intlLocale, layoutKey, assetType, timeframe, samplePrice])
 
@@ -383,11 +452,28 @@ export function CandleChart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candles, indicators, layoutKey, theme])
 
-  // 4. Giá realtime: cập nhật nến cuối (hoặc mở nến mới) ngay khi có tick, không vẽ lại cả biểu đồ
+  // 4. Dự đoán vẽ đè (mỗi thời điểm 1 điểm, bản ghi mới nhất)
+  useEffect(() => {
+    const series = seriesRef.current
+    if (!series) return
+    const points = FORECAST_TIMEFRAMES.includes(timeframe) ? forecastPoints(forecast ?? []) : []
+    series.forecast.mid.setData(points.map((pt) => ({ time: pt.time, value: pt.mid })))
+    const bounded = points.filter((pt) => pt.lower != null && pt.upper != null)
+    series.forecast.upper.setData(bounded.map((pt) => ({ time: pt.time, value: pt.upper! })))
+    series.forecast.lower.setData(bounded.map((pt) => ({ time: pt.time, value: pt.lower! })))
+  }, [forecast, timeframe, layoutKey])
+
+  // 5. Giá realtime: cập nhật nến cuối (hoặc mở nến mới) ngay khi có tick, không vẽ lại cả biểu đồ
   function applyTick(tick: LatestPrice) {
     lastTickRef.current = tick
     const series = seriesRef.current
-    const next = mergeTick(liveBarRef.current, tick, timeframe, assetType)
+    let bar: { tick: LatestPrice; volume: number | null } | null = { tick, volume: tick.volume }
+    if (assetType === 'index') {
+      const converted = indexTickToBar(indexSnapshotRef.current, tick)
+      if (converted) indexSnapshotRef.current = converted.snapshot
+      bar = converted
+    }
+    const next = bar && mergeTick(liveBarRef.current, bar.tick, timeframe, bar.volume)
     if (!series || !next) return
 
     liveBarRef.current = next
@@ -418,6 +504,21 @@ export function CandleChart({
 }
 
 /** Đổ dữ liệu 1 đường chỉ báo; giai đoạn warm-up (null) thành điểm trống để giữ thẳng hàng với nến. */
+/** Dự đoán -> điểm vẽ: thời điểm dự đoán (giờ VN như nến) tăng dần, trùng thời điểm thì lấy bản cuối. */
+function forecastPoints(predictions: Prediction[]) {
+  const byTime = new Map<number, { mid: number; lower: number | null; upper: number | null }>()
+  for (const p of predictions) {
+    byTime.set(toChartTime(p.targetTime), {
+      mid: p.predictedPrice,
+      lower: p.lowerPrice,
+      upper: p.upperPrice,
+    })
+  }
+  return [...byTime.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([time, v]) => ({ time: time as UTCTimestamp, ...v }))
+}
+
 function setLine(
   series: ISeriesApi<'Line'> | undefined,
   points: IndicatorPoint[] | undefined,

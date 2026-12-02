@@ -21,8 +21,21 @@ func (s *stubSymbolRepo) FindByTicker(context.Context, string) (*domain.Symbol, 
 }
 
 type stubPredictionRepo struct {
-	gotSymbolID string
-	gotSince    time.Time
+	gotSymbolID     string
+	gotSince        time.Time
+	gotNow          time.Time
+	gotCreatedSince time.Time
+	gotLimit        int
+}
+
+func (s *stubPredictionRepo) Accuracy(_ context.Context, symbolID string, from, to time.Time) (*domain.PredictionAccuracy, error) {
+	s.gotSymbolID, s.gotSince, s.gotNow = symbolID, from, to
+	return &domain.PredictionAccuracy{}, nil
+}
+
+func (s *stubPredictionRepo) TopSignals(_ context.Context, now, createdSince time.Time, limit int) ([]domain.PredictionSignal, error) {
+	s.gotNow, s.gotCreatedSince, s.gotLimit = now, createdSince, limit
+	return nil, nil
 }
 
 func (s *stubPredictionRepo) FindRecent(_ context.Context, symbolID string, since time.Time) ([]domain.Prediction, error) {

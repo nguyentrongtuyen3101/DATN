@@ -11,7 +11,14 @@ liệu của mã khác, không bắc cầu qua chỗ thiếu nến (collector t�
 import numpy as np
 import pandas as pd
 
-from .calendar import bar_index, local_minute_of_day
+from .calendar import (
+    AFTERNOON_MINUTES,
+    AFTERNOON_OPEN,
+    MORNING_MINUTES,
+    MORNING_OPEN,
+    bar_index,
+    local_minute_of_day,
+)
 from .config import AssetConfig
 
 PRICE_FEATURES = [
@@ -56,6 +63,47 @@ def filter_symbols(df: pd.DataFrame, cfg: AssetConfig) -> pd.DataFrame:
     if cfg.min_price > 0:
         keep &= stats["last_price"] >= cfg.min_price
     return df[df["symbol_id"].isin(stats.index[keep])]
+
+
+def fill_missing_bars(df: pd.DataFrame, cfg: AssetConfig) -> pd.DataFrame:
+    """
+    Điền nến thiếu do mã KHÔNG CÓ LỆNH KHỚP trong khung đó (mã ít thanh khoản): thời điểm cả thị trường vẫn có
+    nến (mã khác cùng loại có dữ liệu) mà riêng mã này không có -> giá giữ bằng giá đóng cửa nến trước,
+    khối lượng 0. Mỗi mã được điền từ nến đầu tiên của nó tới nến mới nhất của cả thị trường.
+    Khoảng CẢ thị trường không có nến (collector tắt) không điền -> prepare vẫn coi là đứt đoạn.
+    Lịch "vn": bỏ nến ngoài giờ giao dịch (trước 09:00, nghỉ trưa, sau nến ATC 14:45 - vd UPCoM khớp tới 15:00):
+    bar_index dồn chúng vào nến đầu phiên kế tiếp, giữ lại sẽ trùng số thứ tự nến và làm đứt đoạn mỗi ngày.
+    """
+    if df.empty:
+        return df
+    if cfg.calendar == "vn":
+        minute = local_minute_of_day(df["open_time"])
+        in_session = ((minute >= MORNING_OPEN) & (minute < MORNING_OPEN + MORNING_MINUTES)) | (
+            (minute >= AFTERNOON_OPEN) & (minute < AFTERNOON_OPEN + AFTERNOON_MINUTES)
+        )
+        df = df[in_session]
+        if df.empty:  # vd dự đoán lúc nửa đêm chỉ còn nến ngoài giờ
+            return df
+
+    df = df.assign(bar=bar_index(df["open_time"], cfg.calendar, cfg.tf_minutes))
+    # Mọi nến của thị trường: số thứ tự nến -> thời điểm mở nến
+    market = df.drop_duplicates("bar").set_index("bar")["open_time"].sort_index()
+    last_bar = market.index[-1]
+
+    frames = []
+    for symbol_id, g in df.groupby("symbol_id", sort=False):
+        g = g.drop_duplicates("bar", keep="last").set_index("bar").sort_index()
+        bars = market.loc[g.index[0] : last_bar].index
+        g = g.reindex(bars)
+        g["open_time"] = market.loc[bars].to_numpy()
+        g["symbol_id"] = symbol_id
+        g["ticker"] = g["ticker"].ffill()
+        g["close"] = g["close"].ffill()
+        for col in ("open", "high", "low"):
+            g[col] = g[col].fillna(g["close"])
+        g["volume"] = g["volume"].fillna(0.0)
+        frames.append(g.reset_index(drop=True))
+    return pd.concat(frames, ignore_index=True)[df.columns.drop("bar")]
 
 
 def _seg(df: pd.DataFrame, col: str):
@@ -131,7 +179,7 @@ def prepare(df: pd.DataFrame, cfg: AssetConfig, with_target: bool = True) -> pd.
     minute = local_minute_of_day(df["open_time"])
     df["tod_sin"] = np.sin(2 * np.pi * minute / 1440)
     df["tod_cos"] = np.cos(2 * np.pi * minute / 1440)
-    df["dow"] = df["open_time"].dt.tz_convert("Asia/Ho_Chi_Minh").dt.dayofweek.to_numpy()
+    df["dow"] = df["open_time"].dt.tz_convert("Asia/Ho_Chi_Minh").dt.day_of_week.to_numpy()
 
     if with_target:
         df["target"] = _seg(df, "_lc").shift(-cfg.horizon) - df["_lc"]

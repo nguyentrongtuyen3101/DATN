@@ -5,6 +5,7 @@ const config = require("../config");
 const { isTradingTime, isTradingDay, getCurrentTime } = require("../utils/market-time");
 const { isConnected } = require("../publishers/rabbitmq.publisher");
 const ssiStream = require("../collectors/ssi-stream.collector");
+const binanceCollector = require("../collectors/binance.collector");
 
 /**
  * Health Check Route
@@ -35,6 +36,11 @@ router.get("/", async (req, res) => {
     ssiStream: {
       enabled: config.ssi.streamEnabled,
       connected: ssiStream.isConnected(),
+    },
+    binance: {
+      connected: binanceCollector.isConnected(),
+      symbols: binanceCollector.symbols.length,
+      lastMessageAt: binanceCollector.lastMessageAt ? new Date(binanceCollector.lastMessageAt).toISOString() : null,
     }
   };
 

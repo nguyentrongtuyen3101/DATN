@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/table'
 import { useLanguage } from '@/lib/i18n'
 
+import { timeAgo } from '../format'
 import { useSystemStatus } from '../hooks'
 import type { QueueStatus, ServiceStatus } from '../types'
 
@@ -33,17 +34,6 @@ function formatBytes(bytes: number, locale: string) {
     unit++
   }
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)} ${units[unit]}`
-}
-
-/** "3 phút trước" / "2 giờ trước" theo ngôn ngữ đang chọn. */
-function timeAgo(iso: string, locale: string) {
-  const seconds = Math.round((Date.parse(iso) - Date.now()) / 1000)
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
-  const abs = Math.abs(seconds)
-  if (abs < 60) return rtf.format(seconds, 'second')
-  if (abs < 3600) return rtf.format(Math.round(seconds / 60), 'minute')
-  if (abs < 86400) return rtf.format(Math.round(seconds / 3600), 'hour')
-  return rtf.format(Math.round(seconds / 86400), 'day')
 }
 
 /** Đọc trường lồng trong JSON /health của service khác, vd get(detail, 'ssiStream', 'connected'). */

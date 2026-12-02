@@ -2,52 +2,54 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/inter';
+@import '@fontsource/anton';
 
 /*
- * Design system OrcaVision: giao diện sàn giao dịch hiện đại.
- * 2 chế độ sáng / tối (class .dark trên <html>). Cam = hành động chính + điểm nhấn,
- * xanh / đỏ = tăng / giảm.
- * Chữ trên nền cam luôn màu đen (tương phản ~7:1; chữ trắng trên cam chỉ ~2.9:1).
+ * Design system OrcaVision - phong cách "editorial": chữ tiêu đề in hoa nét đậm dáng hẹp (Anton),
+ * nền đen ấm / giấy kem, cam rực làm điểm nhấn, góc gần vuông, đường kẻ mảnh.
+ * 2 chế độ sáng / tối (class .dark trên <html>). Xanh / đỏ = tăng / giảm.
+ * Chữ trên nền cam luôn màu đen (tương phản cao hơn chữ trắng).
  */
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Chế độ sáng (mặc định khi hệ điều hành đặt sáng) */
+/* Chế độ sáng: nền giấy kem */
 :root {
   /* Bảng màu gốc */
-  --orange: #ff7a1a;
-  --orange-hover: #ff8c3a;
-  --brand: #c2410c; /* chữ / icon cam trên nền sáng (tương phản ~5:1) */
+  --orange: #ff5a1f;
+  --orange-hover: #ff7340;
+  --brand: #c23d0c; /* chữ / icon cam trên nền sáng (tương phản ~5:1) */
   --up: #0a8754;
   --down: #d92d43;
+  --ink: #0d0d0d; /* đen của khối tối (hero, footer) ở cả 2 chế độ */
 
   /* Các lớp nền: trang < thẻ < phần nổi (menu, popover) */
-  --background: #f5f6f8;
-  --foreground: #0f1419;
-  --card: #ffffff;
-  --card-foreground: #0f1419;
-  --popover: #ffffff;
-  --popover-foreground: #0f1419;
+  --background: #efebe5;
+  --foreground: #121212;
+  --card: #f8f6f2;
+  --card-foreground: #121212;
+  --popover: #fbfaf8;
+  --popover-foreground: #121212;
   --primary: var(--orange);
-  --primary-foreground: #111111;
-  --secondary: #eef0f3;
-  --secondary-foreground: #0f1419;
-  --muted: #eef0f3;
-  --muted-foreground: #5c6775;
-  --accent: #e7eaee;
-  --accent-foreground: #0f1419;
+  --primary-foreground: #0d0d0d;
+  --secondary: #e5e0d8;
+  --secondary-foreground: #121212;
+  --muted: #e5e0d8;
+  --muted-foreground: #615a52;
+  --accent: #ded8cf;
+  --accent-foreground: #121212;
   --destructive: var(--down);
-  --border: #e1e5ea;
-  --input: #d5dae1;
+  --border: #d6cfc4;
+  --input: #c9c1b5;
   --ring: var(--orange);
 
   --chart-1: var(--orange);
   --chart-2: var(--up);
   --chart-3: var(--down);
   --chart-4: #2f6fe4;
-  --chart-5: #5c6775;
+  --chart-5: #615a52;
 
-  --radius: 0.625rem;
+  --radius: 0.25rem;
 
   --sidebar: var(--card);
   --sidebar-foreground: var(--foreground);
@@ -59,37 +61,39 @@
   --sidebar-ring: var(--ring);
 }
 
-/* Chế độ tối: nền đen nhiều lớp kiểu sàn giao dịch */
+/* Chế độ tối: đen ấm nhiều lớp */
 .dark {
-  --brand: #ff8c3a;
+  --brand: #ff7340;
   --up: #16c784;
   --down: #f6465d;
 
-  --background: #0b0d10;
-  --foreground: #e7e9ec;
-  --card: #12161b;
-  --card-foreground: #e7e9ec;
-  --popover: #181d24;
-  --popover-foreground: #e7e9ec;
-  --primary-foreground: #0b0d10;
-  --secondary: #1b2129;
-  --secondary-foreground: #e7e9ec;
-  --muted: #1b2129;
-  --muted-foreground: #8b949e;
-  --accent: #222a33;
-  --accent-foreground: #e7e9ec;
-  --border: #232b35;
-  --input: #2a333e;
+  --background: #0b0b0b;
+  --foreground: #f2efe9;
+  --card: #131313;
+  --card-foreground: #f2efe9;
+  --popover: #1a1a1a;
+  --popover-foreground: #f2efe9;
+  --primary-foreground: #0b0b0b;
+  --secondary: #1c1c1c;
+  --secondary-foreground: #f2efe9;
+  --muted: #1c1c1c;
+  --muted-foreground: #8f8a83;
+  --accent: #242424;
+  --accent-foreground: #f2efe9;
+  --border: #262626;
+  --input: #333333;
   --chart-4: #4c8dff;
-  --chart-5: #8b949e;
+  --chart-5: #8f8a83;
 }
 
 @theme inline {
   --font-sans: 'Inter Variable', system-ui, -apple-system, sans-serif;
   --font-heading: var(--font-sans);
+  --font-display: 'Anton', 'Inter Variable', system-ui, sans-serif;
 
   --color-orange: var(--orange);
   --color-orange-hover: var(--orange-hover);
+  --color-ink: var(--ink);
   --color-brand: var(--brand);
   --color-up: var(--up);
   --color-down: var(--down);
@@ -156,6 +160,27 @@
   ::selection {
     background: color-mix(in oklab, var(--orange) 35%, transparent);
   }
+}
+
+/*
+ * display: tiêu đề lớn in hoa (Anton). Dòng cao 1.1 thay vì sát 0.9 như bản mẫu: chữ in hoa tiếng Việt có
+ * dấu chồng (Ố, Ữ...) cần chỗ phía trên.
+ * eyebrow: nhãn nhỏ màu cam phía trên tiêu đề ("01 / CHỈ SỐ").
+ */
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  text-transform: uppercase;
+  line-height: 1.1;
+  letter-spacing: 0.005em;
+}
+
+@utility eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--brand);
 }
 
 /* Nháy nền khi giá đổi (thẻ giá trang chủ): xanh khi tăng, đỏ khi giảm */

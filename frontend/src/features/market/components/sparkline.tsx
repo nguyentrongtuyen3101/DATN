@@ -5,14 +5,19 @@ import { cn } from '@/lib/utils'
 const WIDTH = 100
 const HEIGHT = 36
 
-/** Biểu đồ đường mini (SVG thuần, không cần thư viện), tô màu theo xu hướng. */
+/**
+ * Biểu đồ đường mini (SVG thuần, không cần thư viện), tô màu theo xu hướng.
+ * lineOnly: chỉ vẽ đường, màu lấy theo màu chữ (currentColor) - để ô chứa nó đổi màu được khi rê chuột.
+ */
 export function Sparkline({
   values,
   trend,
+  lineOnly = false,
   className,
 }: {
   values: number[]
   trend: 'up' | 'down' | 'flat'
+  lineOnly?: boolean
   className?: string
 }) {
   const gradientId = useId()
@@ -28,8 +33,13 @@ export function Sparkline({
   })
   const line = `M${points.join(' L')}`
   const area = `${line} L${WIDTH},${HEIGHT} L0,${HEIGHT} Z`
-  const color =
-    trend === 'up' ? 'var(--up)' : trend === 'down' ? 'var(--down)' : 'var(--muted-foreground)'
+  const color = lineOnly
+    ? 'currentColor'
+    : trend === 'up'
+      ? 'var(--up)'
+      : trend === 'down'
+        ? 'var(--down)'
+        : 'var(--muted-foreground)'
 
   return (
     <svg
@@ -44,7 +54,7 @@ export function Sparkline({
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={area} fill={`url(#${gradientId})`} />
+      {!lineOnly && <path d={area} fill={`url(#${gradientId})`} />}
       <path
         d={line}
         fill="none"

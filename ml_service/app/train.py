@@ -12,13 +12,14 @@ Kết quả: models/<loại>/<phiên bản>/meta.json (chỉ số walk-forward, 
 import argparse
 import json
 import logging
+import math
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
 from . import db
 from .config import ASSETS, Settings
-from .features import feature_columns, filter_symbols, prepare, training_rows
-from .model import ModelRegistry, fit_final, summarize, walk_forward
+from .features import feature_columns, fill_missing_bars, filter_symbols, prepare, training_rows
+from .model import QUANTILES, ModelRegistry, fit_final, fit_quantile, summarize, walk_forward
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ def train_asset(asset: str, settings: Settings, force: bool = False, days: int |
         candles = db.load_candles(conn, asset, cfg.timeframe, since, until)
     raw_symbols = candles["symbol_id"].nunique()
     candles = filter_symbols(candles, cfg)
+    candles = fill_missing_bars(candles, cfg)
     log.info("[%s] %d nến, %d/%d mã sau khi lọc thanh khoản", asset, len(candles), candles["symbol_id"].nunique(), raw_symbols)
 
     data = training_rows(prepare(candles, cfg), cfg)
@@ -58,6 +60,7 @@ def train_asset(asset: str, settings: Settings, force: bool = False, days: int |
 
     log.info("[%s] Train mô hình cuối trên toàn bộ dữ liệu ...", asset)
     model, n_estimators = fit_final(data, features, best_iterations, settings.xgb_n_jobs)
+    quantile_model = fit_quantile(data[features], data["target"], settings.xgb_n_jobs, n_estimators)
     importance = dict(sorted(zip(features, map(float, model.feature_importances_)), key=lambda kv: -kv[1]))
 
     meta = ModelRegistry(settings.models_dir).save(
@@ -81,10 +84,58 @@ def train_asset(asset: str, settings: Settings, force: bool = False, days: int |
             "folds": folds,
             "beats_naive": bool(metrics.get("skill", 0) > 0),
             "feature_importance": importance,
+            "quantiles": list(QUANTILES),
         },
         force=force,
+        quantile_model=quantile_model,
     )
     return meta
+
+
+def _json_safe(value):
+    """NaN / inf không hợp lệ trong JSON của Postgres -> None."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(v) for v in value]
+    return value
+
+
+def train_and_record(asset: str, settings: Settings, force: bool = False, days: int | None = None) -> dict | None:
+    """
+    train_asset + ghi kết quả vào lịch sử train (model_training_runs) cho trang quản trị.
+    Trả về meta khi train xong (dù có thay mô hình đang dùng hay không), None khi thiếu dữ liệu.
+    Lỗi khác vẫn ném ra sau khi đã ghi lịch sử. Không ghi được lịch sử thì chỉ log, không làm hỏng lần train.
+    """
+    started = datetime.now(timezone.utc)
+    run = {"asset": asset, "started_at": started, "model_name": None, "metrics": None, "data": None, "message": None}
+    try:
+        meta = train_asset(asset, settings, force=force, days=days)
+        top = dict(list(meta["feature_importance"].items())[:8])
+        run.update(
+            status="promoted" if meta["promoted"] else "kept_old",
+            model_name=meta["model_name"],
+            metrics=_json_safe({**meta["metrics"], "folds_detail": [
+                {k: f.get(k) for k in ("fold", "dir_acc", "skill", "coverage", "n")} for f in meta["folds"]
+            ]}),
+            data=_json_safe({**meta["data"], "feature_importance": top}),
+        )
+        return meta
+    except NotEnoughData as e:
+        run.update(status="not_enough_data", message=str(e))
+        log.warning("%s", e)
+        return None
+    except Exception as e:
+        run.update(status="failed", message=f"{type(e).__name__}: {e}"[:2000])
+        raise
+    finally:
+        try:
+            with db.connect(settings.database_url) as conn:
+                db.insert_training_run(conn, run)
+        except Exception:  # noqa: BLE001 - lịch sử chỉ để theo dõi
+            log.exception("[%s] Không ghi được lịch sử train", asset)
 
 
 def print_report(meta: dict):
@@ -96,6 +147,8 @@ def print_report(meta: dict):
     print(f"  Đúng chiều tăng/giảm (dir_acc) : {m['dir_acc']:.3f}   (0.5 = đoán bừa)")
     print(f"  Skill so với 'giá không đổi'   : {m['skill']:+.4f}  (> 0 là tốt hơn)")
     print(f"  MAE {m['mae']:.5f} | MAE naive {m['mae_naive']:.5f} | RMSE {m['rmse']:.5f} | corr {m['corr']:.3f}")
+    if "coverage" in m:
+        print(f"  Khoảng dự đoán 80%             : giá thật nằm trong {m['coverage']:.1%}, rộng TB {m['interval_width']:.4f}")
     top = list(meta["feature_importance"].items())[:5]
     print("  Đặc trưng quan trọng nhất      : " + ", ".join(f"{k} {v:.2f}" for k, v in top))
 
@@ -111,10 +164,8 @@ def main():
 
     settings = Settings()
     for asset in ASSETS if args.asset == "all" else [args.asset]:
-        try:
-            meta = train_asset(asset, settings, force=args.force, days=args.days)
-        except NotEnoughData as e:
-            log.warning("%s", e)
+        meta = train_and_record(asset, settings, force=args.force, days=args.days)
+        if meta is None:
             continue
         print_report(meta)
         if args.json:

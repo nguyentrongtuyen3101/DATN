@@ -2,9 +2,9 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { SystemStatusPanel, UserStatsPanel, UsersTable } from '@/features/admin'
+import { MLMonitorPanel, SystemStatusPanel, UserStatsPanel, UsersTable } from '@/features/admin'
 
-const TABS = ['system', 'users', 'stats'] as const
+const TABS = ['system', 'ml', 'users', 'stats'] as const
 type Tab = (typeof TABS)[number]
 
 export function AdminPage() {
@@ -16,7 +16,7 @@ export function AdminPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('admin.title')}</h1>
+          <h1 className="display text-4xl sm:text-5xl">{t('admin.title')}</h1>
           <p className="text-muted-foreground mt-1">{t('admin.subtitle')}</p>
         </div>
         <Tabs
@@ -35,6 +35,7 @@ export function AdminPage() {
         </Tabs>
       </div>
       {tab === 'system' && <SystemStatusPanel />}
+      {tab === 'ml' && <MLMonitorPanel />}
       {tab === 'users' && <UsersTable />}
       {tab === 'stats' && <UserStatsPanel />}
     </div>

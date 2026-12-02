@@ -115,7 +115,7 @@ function AccountForm({ profile }: { profile: Profile }) {
     <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('account.title')}</h1>
+          <h1 className="display text-4xl sm:text-5xl">{t('account.title')}</h1>
         </div>
       </div>
 

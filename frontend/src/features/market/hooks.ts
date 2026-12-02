@@ -3,7 +3,16 @@ import { useEffect, useRef } from 'react'
 
 import { ApiError } from '@/lib/http'
 
-import { getCandles, getIndicator, getLatestPrice, getPredictions } from './api'
+import {
+  getAnomalies,
+  getCandles,
+  getIndicator,
+  getLatestPrice,
+  getPredictionAccuracy,
+  getPredictions,
+  getRisk,
+  getSignals,
+} from './api'
 import { subscribeLivePrice } from './live-feed'
 import type { IndicatorType, LatestPrice, Timeframe } from './types'
 
@@ -15,6 +24,10 @@ export const marketKeys = {
   indicator: (ticker: string, type: IndicatorType, timeframe: Timeframe, limit: number) =>
     [...marketKeys.all, 'indicator', ticker, type, timeframe, limit] as const,
   predictions: (ticker: string) => [...marketKeys.all, 'predictions', ticker] as const,
+  signals: (limit: number) => [...marketKeys.all, 'signals', limit] as const,
+  accuracy: (ticker: string) => [...marketKeys.all, 'accuracy', ticker] as const,
+  anomalies: (limit: number) => [...marketKeys.all, 'anomalies', limit] as const,
+  risk: (ticker: string) => [...marketKeys.all, 'risk', ticker] as const,
 }
 
 /**
@@ -89,5 +102,50 @@ export function usePredictions(ticker: string, enabled: boolean) {
     enabled,
     // ML service dự đoán mỗi khi có nến 5 phút mới
     refetchInterval: 60_000,
+  })
+}
+
+/** Tín hiệu AI trang chủ (dự đoán còn hiệu lực chênh lệch mạnh nhất); enabled = false khi chưa đăng nhập. */
+export function useSignals(limit: number, enabled: boolean) {
+  return useQuery({
+    queryKey: marketKeys.signals(limit),
+    queryFn: () => getSignals(limit),
+    enabled,
+    refetchInterval: 60_000,
+  })
+}
+
+/** Kiểm chứng dự đoán 7 ngày qua của 1 mã; enabled = false khi chưa đăng nhập. */
+export function usePredictionAccuracy(ticker: string, enabled: boolean) {
+  return useQuery({
+    queryKey: marketKeys.accuracy(ticker),
+    queryFn: () => getPredictionAccuracy(ticker),
+    enabled,
+    refetchInterval: 5 * 60_000,
+  })
+}
+
+/** Biến động bất thường gần nhất trên toàn thị trường (công khai). */
+export function useAnomalies(limit: number) {
+  return useQuery({
+    queryKey: marketKeys.anomalies(limit),
+    queryFn: () => getAnomalies(limit),
+    refetchInterval: 60_000,
+  })
+}
+
+/** Hồ sơ rủi ro của mã; null nếu chưa tính (backend trả 404) - không coi là lỗi. */
+export function useRisk(ticker: string) {
+  return useQuery({
+    queryKey: marketKeys.risk(ticker),
+    queryFn: async () => {
+      try {
+        return await getRisk(ticker)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      }
+    },
+    staleTime: 10 * 60_000,
   })
 }

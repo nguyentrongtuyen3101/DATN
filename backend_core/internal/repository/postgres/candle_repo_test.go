@@ -163,7 +163,8 @@ func TestCandleAggregation(t *testing.T) {
 	fx.tick(t, fx.crypto, "2026-10-08 23:30:00", 90, 1)
 	fx.tick(t, fx.crypto, "2026-10-09 00:30:00", 95, 1)
 
-	// Index: volume là lũy kế trong ngày
+	// Index: 1 snapshot / phút, volume là lũy kế trong ngày; snapshot của hôm trước không được làm mốc
+	fx.tick(t, fx.index, "2026-10-08 14:45:00", 1650, 9999)
 	fx.tick(t, fx.index, "2026-10-09 10:00:00", 1700, 100)
 	fx.tick(t, fx.index, "2026-10-09 10:01:00", 1710, 150)
 	fx.tick(t, fx.index, "2026-10-09 10:02:00", 1705, 400)
@@ -185,8 +186,11 @@ func TestCandleAggregation(t *testing.T) {
 	assertCandle(t, "crypto 1d theo ngày VN", crypto1d, "2026-10-09 00:00:00", 95, 105, 95, 101, 8)
 
 	index1m := fx.candlesOf(t, fx.index, domain.Timeframe1m)
-	assertCandle(t, "index 1m", index1m, "2026-10-09 10:01:00", 1710, 1710, 1710, 1710, 150)
-	assertCandle(t, "index 5m volume lũy kế", fx.candlesOf(t, fx.index, domain.Timeframe5m), "2026-10-09 10:00:00", 1700, 1710, 1700, 1705, 400)
+	assertCandle(t, "index 1m đầu ngày", index1m, "2026-10-09 10:00:00", 1700, 1700, 1700, 1700, 100)
+	assertCandle(t, "index 1m mở = snapshot trước", index1m, "2026-10-09 10:01:00", 1700, 1710, 1700, 1710, 50)
+	assertCandle(t, "index 1m", index1m, "2026-10-09 10:02:00", 1710, 1710, 1705, 1705, 250)
+	assertCandle(t, "index 5m", fx.candlesOf(t, fx.index, domain.Timeframe5m), "2026-10-09 10:00:00", 1700, 1710, 1700, 1705, 400)
+	assertCandle(t, "index 1d = lũy kế cuối ngày", fx.candlesOf(t, fx.index, domain.Timeframe1d), "2026-10-09 00:00:00", 1700, 1710, 1700, 1705, 400)
 
 	// Chạy lại từ cùng mốc: upsert, không sinh nến trùng
 	fx.aggregate(t, fx.testStart)

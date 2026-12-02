@@ -2,3 +2,9 @@
 .env
 .env.*
 !.env.example
+
+# Bản sao lưu (DB + file .env chứa mật khẩu) - không commit
+backups/
+
+# Project riêng (app mobile), không thuộc DATN
+mywords/

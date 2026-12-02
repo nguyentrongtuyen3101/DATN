@@ -34,6 +34,91 @@
     "forbidden": {
       "title": "Access denied",
       "description": "Your account does not have permission to use this feature."
+    },
+    "google": "Sign in with Google",
+    "googleSignUp": "Sign up with Google",
+    "backToMarket": "Back to the market (no sign-in needed)",
+    "hero": {
+      "eyebrow": "AI market analysis & forecasting",
+      "line1": "Read the market,",
+      "line2": "stay one step ahead.",
+      "features": {
+        "realtime": "Realtime prices",
+        "forecast": "AI forecasts",
+        "anomaly": "Anomaly alerts",
+        "risk": "Risk profile"
+      }
+    },
+    "form": {
+      "email": "Email address",
+      "emailPlaceholder": "you@example.com",
+      "password": "Password",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm password",
+      "displayName": "Display name",
+      "displayNamePlaceholder": "Jane Doe",
+      "passwordRule": "At least 8 characters with 3 of 4: uppercase, lowercase, number, symbol.",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "or": "or"
+    },
+    "signIn": {
+      "eyebrow": "Account sign-in",
+      "title": "Sign in",
+      "submit": "Sign in",
+      "forgot": "Forgot password?",
+      "noAccount": "Don't have an account?",
+      "register": "Sign up now",
+      "expired": "Your session has expired, please sign in again."
+    },
+    "signUp": {
+      "eyebrow": "Create a new account",
+      "title": "Sign up",
+      "subtitle": "Free - unlock AI forecasts, signals and your watchlist.",
+      "submit": "Create account",
+      "hasAccount": "Already have an account?",
+      "signIn": "Sign in"
+    },
+    "reset": {
+      "eyebrow": "Account recovery",
+      "title": "Forgot password",
+      "subtitle": "Enter your registered email and we'll send a verification code to set a new password.",
+      "newPasswordSubtitle": "Code accepted. Set a new password for your account.",
+      "sendCode": "Send verification code",
+      "submit": "Change password & sign in",
+      "remembered": "Remembered your password?"
+    },
+    "code": {
+      "sent": "A verification code was sent to",
+      "label": "Verification code",
+      "hint": "Can't find the email? Check your Spam / Promotions folder.",
+      "resend": "Resend code",
+      "resendIn": "Resend in {{seconds}}s",
+      "resent": "A new code was sent.",
+      "verify": "Verify"
+    },
+    "attributes": {
+      "displayName": "Display name",
+      "givenName": "First name",
+      "surname": "Last name",
+      "city": "City / province",
+      "country": "Country"
+    },
+    "errors": {
+      "userNotFound": "No account found with this email.",
+      "wrongPassword": "Incorrect email or password.",
+      "invalidEmail": "Invalid email address.",
+      "userExists": "This email already has an account - sign in or use \"Forgot password\".",
+      "weakPassword": "Password is too weak: at least 8 characters with 3 of 4 of uppercase, lowercase, number, symbol.",
+      "passwordMismatch": "Passwords do not match.",
+      "invalidCode": "Incorrect verification code.",
+      "expired": "The verification session has expired, please start over.",
+      "resetRequired": "This account needs a password reset - use \"Forgot password\".",
+      "useMicrosoft": "This account must sign in through the Microsoft page.",
+      "attributes": "Some sign-up details are invalid, please check again.",
+      "notConfigured": "Direct sign-in (native authentication) is not enabled for this app on Entra.",
+      "network": "Could not reach the sign-in server, please try again.",
+      "generic": "Something went wrong, please try again."
     }
   },
   "account": {
@@ -100,7 +185,8 @@
   "market": {
     "overview": {
       "title": "Market overview",
-      "subtitle": "Vietnamese stocks (SSI) and crypto (Binance)"
+      "subtitle": "Vietnamese stocks (SSI) and crypto (Binance)",
+      "eyebrow": "Market analytics platform"
     },
     "sections": {
       "index": "Indices",
@@ -163,7 +249,20 @@
       "vsCurrent": "vs current price",
       "accuracy": "Direction accuracy (backtest)",
       "disclaimer": "Machine learning prediction for reference only, not investment advice.",
-      "help": "A machine learning model predicts the price at the target time from recent data. \"Direction accuracy\" is how often it got the up / down direction right when tested on past data - above 50% beats guessing. Never use it as your only reason to buy or sell."
+      "help": "A machine learning model predicts the price at the target time from recent data. \"Direction accuracy\" is how often it got the up / down direction right when tested on past data - above 50% beats guessing. Never use it as your only reason to buy or sell.",
+      "interval": "80% range: {{low}} – {{high}}",
+      "intervalHint": "In backtests, the actual price fell inside this range about 80% of the time.",
+      "reasonsTitle": "Why the model predicts this",
+      "pushUp": "pushes up",
+      "pushDown": "pushes down",
+      "accuracyTitle": "Track record, last {{days}} days",
+      "accuracyDirection": "Right direction",
+      "accuracyError": "Mean error",
+      "accuracyCoverage": "Inside 80% range",
+      "accuracyNaive": "\"no change\" guess: {{value}}",
+      "accuracySamples": "{{count}} predictions",
+      "accuracyEmpty": "No predictions have reached their target time yet.",
+      "chartLegend": "On the chart (1m / 5m): the dashed orange line is the predicted price, faint dots the 80% range."
     },
     "help": {
       "title": "How to read the chart",
@@ -172,6 +271,73 @@
       "rsi": "RSI (0–100): above 70 is overbought (may pull back), below 30 is oversold (may rebound).",
       "macd": "MACD: the MACD line crossing above the signal line is a bullish sign, crossing below is bearish; taller bars mean a stronger trend.",
       "cryptoRisk": "Crypto is highly volatile and can move tens of percent in a day - your profile is set to a low risk appetite."
+    },
+    "signals": {
+      "title": "AI signals",
+      "hint": "Active predictions with the largest gap to the current price",
+      "empty": "No active predictions yet. The model needs enough recent continuous data: about 4 hours for crypto, about one session for stocks and indices.",
+      "fitOnly": "Matches my risk appetite"
+    },
+    "reasons": {
+      "r": "Price {{dir}} {{pct}} over the last {{period}}",
+      "up": "up",
+      "down": "down",
+      "period_1": "5 minutes",
+      "period_3": "15 minutes",
+      "period_6": "30 minutes",
+      "period_12": "1 hour",
+      "period_24": "2 hours",
+      "vol_12": "Volatility over the last hour: {{pct}} per bar",
+      "vol_48": "Volatility over the last 4 hours: {{pct}} per bar",
+      "rsi_14": "RSI = {{value}} ({{zone}})",
+      "rsiLow": "oversold",
+      "rsiHigh": "overbought",
+      "rsiMid": "neutral",
+      "macdPos": "MACD above its signal line (upward momentum)",
+      "macdNeg": "MACD below its signal line (downward momentum)",
+      "bbLow": "Price near the lower Bollinger band",
+      "bbHigh": "Price near the upper Bollinger band",
+      "bbMid": "Price mid-band (Bollinger)",
+      "range_pct": "Range of the latest bar: {{pct}}",
+      "closeHigh": "Latest bar closed near its high",
+      "closeLow": "Latest bar closed near its low",
+      "closeMid": "Latest bar closed mid-range",
+      "dist_sma_48": "Price {{pct}} {{dir}} its 4-hour average",
+      "above": "above",
+      "below": "below",
+      "volHigh": "Unusually high volume vs. the last 4 hours",
+      "volLow": "Low volume vs. the last 4 hours",
+      "volMid": "Normal volume",
+      "vol_ratio_12": "Latest volume {{dir}} the 1-hour average",
+      "time_of_day": "Time of day ({{time}})",
+      "dow": "Day of week ({{day}})",
+      "other": "{{feature}} = {{value}}"
+    },
+    "risk": {
+      "title": "Risk profile",
+      "hint": "From hourly bars over the last 30 days",
+      "level_low": "Low risk",
+      "level_medium": "Medium risk",
+      "level_high": "High risk",
+      "notEnough": "Not enough data to assess risk yet ({{samples}}/50 hourly bars).",
+      "volatility": "Annual volatility",
+      "maxDrawdown": "Max drawdown",
+      "beta": "Beta (vs. {{benchmark}})",
+      "correlation": "Correlation with {{benchmark}}",
+      "fit": "Matches your {{appetite}} risk appetite",
+      "misfit": "Above your {{appetite}} risk appetite",
+      "appetite_low": "low",
+      "appetite_medium": "medium",
+      "appetite_high": "high",
+      "help": "Higher volatility means bigger price swings. Beta > 1: moves more than the market; correlation near 1: usually moves with the market."
+    },
+    "anomalies": {
+      "title": "Unusual moves",
+      "hint": "Compared with the symbol's own last ~4 trading hours",
+      "empty": "No unusual moves detected in the last 20 minutes.",
+      "volume_spike": "Volume {{ratio}}× the average",
+      "price_move": "Price {{dir}} {{pct}} in 5 minutes",
+      "at": "at {{time}}"
     }
   },
   "symbols": {
@@ -215,7 +381,8 @@
     "tabs": {
       "system": "System",
       "users": "Users",
-      "stats": "Statistics"
+      "stats": "Statistics",
+      "ml": "AI models"
     },
     "system": {
       "checkedAt": "Updated {{time}} · refreshes every 10 seconds",
@@ -284,6 +451,93 @@
         "45-54": "45–54",
         "55+": "55+"
       }
+    },
+    "ml": {
+      "refreshNote": "Refreshes every minute. Models retrain automatically at 02:00 every night.",
+      "serviceDown": "Cannot reach the ML service: {{error}}",
+      "health": {
+        "good": "Good",
+        "info": "Note",
+        "warning": "Needs attention",
+        "critical": "Problem"
+      },
+      "noModel": "No model yet",
+      "trainedAt": "Trained {{time}}",
+      "horizon": "Predicts {{horizon}} {{timeframe}} bars ahead",
+      "metrics": {
+        "dirAcc": "Direction hit rate",
+        "dirAccHint": "50% = coin flip · good from 52%",
+        "skill": "Skill",
+        "skillHint": "> 0 = beats \"no change\"",
+        "coverage": "80% range",
+        "coverageHint": "should be 70–90%",
+        "corr": "Correlation",
+        "corrHint": "predicted vs. actual"
+      },
+      "data": "Training data",
+      "rows": "{{rows}} samples · {{symbols}} symbols",
+      "range": "{{from}} → {{to}} ({{days}} days)",
+      "activity": "Predictions",
+      "lastPrediction": "Last {{time}}",
+      "lastHour": "{{count}} predictions in the last hour",
+      "never": "never",
+      "features": "Most important features",
+      "calendar": "calendar",
+      "folds": "Walk-forward folds",
+      "fold": "Fold",
+      "samples": "Samples",
+      "runs": "Training history",
+      "runsEmpty": "No history yet. Recording starts with the next training run (02:00).",
+      "when": "Time",
+      "status": "Result",
+      "message": "Note",
+      "runStatus": {
+        "promoted": "In use",
+        "kept_old": "Kept old",
+        "not_enough_data": "Not enough data",
+        "failed": "Failed"
+      },
+      "warnings": "Warnings",
+      "noWarnings": "No warnings: the model looks fine.",
+      "warning": {
+        "last_run_failed": "The last training run ({{at}}) failed: {{message}}. Check the ML service logs.",
+        "last_run_not_enough_data": "The last training run ({{at}}) did not have enough data: {{message}}",
+        "last_run_kept_old": "The last training run ({{at}}) scored worse, so the previous model was kept.",
+        "no_model": "No model yet. The ML service will train once there is enough data.",
+        "dir_below_random": "Direction hit rate is only {{dirAcc}}, worse than a coin flip (50%): the model has not learned a pattern.",
+        "dir_weak": "Direction hit rate {{dirAcc}} is barely above chance (target: {{target}}+).",
+        "skill_not_positive": "Skill {{skill}}: errors are larger than the simple \"no change\" guess.",
+        "no_interval": "The model has no 80% prediction range yet (comes with the next training run).",
+        "coverage_off": "The actual price fell inside the 80% range only {{coverage}} of the time (should be 70–90%): the range is miscalibrated.",
+        "calendar_heavy": "{{share}} of the importance sits in time-of-day / day-of-week: the model is memorising the calendar, a sign of too little data.",
+        "unstable_folds": "Direction hit rate swings a lot between folds ({{min}} – {{max}}): results are not stable yet.",
+        "little_data": "Only {{days}} days of data (should be {{need}}+): results are not reliable yet.",
+        "stale_model": "Model trained {{trainedAt}}, more than 36 hours ago: check the 02:00 training job.",
+        "no_recent_predictions": "No new predictions in the last 30 minutes (last: {{lastAt}}): check the ML service."
+      },
+      "feature": {
+        "r_1": "5-min return",
+        "r_3": "15-min return",
+        "r_6": "30-min return",
+        "r_12": "1-hour return",
+        "r_24": "2-hour return",
+        "vol_12": "1-hour volatility",
+        "vol_48": "4-hour volatility",
+        "rsi_14": "RSI 14",
+        "macd_hist": "MACD histogram",
+        "bb_pctb": "Bollinger position",
+        "range_pct": "Bar range",
+        "close_pos": "Close position",
+        "dist_sma_48": "Distance to 4-hour avg",
+        "vol_z_48": "Volume (z-score)",
+        "vol_ratio_12": "Volume / 1-hour avg",
+        "tod_sin": "Time of day (sin)",
+        "tod_cos": "Time of day (cos)",
+        "dow": "Day of week"
+      },
+      "copy": "Copy report",
+      "copied": "Copied",
+      "copyFailed": "Copy failed"
     }
   }
 }

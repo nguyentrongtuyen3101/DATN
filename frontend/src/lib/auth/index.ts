@@ -1,2 +1,13 @@
-export { msalInstance } from './msal'
-export { getAccessToken, getActiveAccount, initAuth, login, logout } from './session'
+export { loginRequest, msalInstance } from './msal'
+export {
+  completeSignIn,
+  getAccessToken,
+  getActiveAccount,
+  initAuth,
+  login,
+  loginPath,
+  loginWithGoogle,
+  logout,
+  safeReturnTo,
+  setAuthNavigator,
+} from './session'

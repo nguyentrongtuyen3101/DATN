@@ -21,6 +21,7 @@ func NewRouter(
 	watchlist *handler.WatchlistHandler,
 	adminHandler *handler.AdminHandler,
 	profileHandler *handler.ProfileHandler,
+	analysis *handler.AnalysisHandler,
 	authenticate gin.HandlerFunc,
 ) *gin.Engine {
 	r := gin.New()
@@ -34,6 +35,8 @@ func NewRouter(
 		v1.GET("/symbols/top", market.TopSymbols)
 		v1.GET("/prices/:symbol", market.GetLatestPrice)
 		v1.GET("/candles/:symbol", market.GetCandles)
+		v1.GET("/anomalies", analysis.Anomalies)
+		v1.GET("/risk/:symbol", analysis.Risk)
 		// Giá realtime (SSE) - công khai như /prices
 		v1.GET("/stream/prices", stream.StreamPrices)
 	}
@@ -43,6 +46,8 @@ func NewRouter(
 		user.GET("/me", handler.Me)
 		user.GET("/indicators/:symbol", market.GetIndicator)
 		user.GET("/predictions/:symbol", market.GetPredictions)
+		user.GET("/predictions/:symbol/accuracy", market.GetPredictionAccuracy)
+		user.GET("/signals", market.TopSignals)
 		user.GET("/me/watchlist", watchlist.List)
 		user.PUT("/me/watchlist/:symbol", watchlist.Add)
 		user.DELETE("/me/watchlist/:symbol", watchlist.Remove)
@@ -57,6 +62,7 @@ func NewRouter(
 		adminGroup.DELETE("/users/:id/roles/:role", adminHandler.RevokeRole)
 		adminGroup.GET("/system", adminHandler.SystemStatus)
 		adminGroup.GET("/user-stats", adminHandler.UserStats)
+		adminGroup.GET("/ml", adminHandler.MLStatus)
 	}
 
 	r.NoRoute(func(c *gin.Context) {

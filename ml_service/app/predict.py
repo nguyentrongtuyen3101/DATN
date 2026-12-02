@@ -14,9 +14,10 @@ import numpy as np
 import pandas as pd
 
 from . import db
-from .calendar import bar_index, target_time
+from .calendar import bar_index, local_minute_of_day, target_time
 from .config import ASSETS, Settings
-from .features import WARMUP_BARS, prepare
+from .explain import explain
+from .features import WARMUP_BARS, fill_missing_bars, prepare
 from .model import ModelRegistry
 from .train import CLOSE_GRACE
 
@@ -36,11 +37,13 @@ def _history_window(calendar: str, tf_minutes: int) -> timedelta:
 
 
 def predict_asset(asset: str, settings: Settings, dry_run: bool = False) -> list[dict]:
-    loaded = ModelRegistry(settings.models_dir).load_current(asset)
+    registry = ModelRegistry(settings.models_dir)
+    loaded = registry.load_current(asset)
     if loaded is None:
         log.warning("[%s] Chưa có mô hình, bỏ qua dự đoán (chạy: python -m app.train %s)", asset, asset)
         return []
     model, meta = loaded
+    quantile = registry.load_quantile(asset, meta)
     cfg = ASSETS[asset]
     features = meta["features"]  # đúng bộ đặc trưng lúc train
 
@@ -50,6 +53,11 @@ def predict_asset(asset: str, settings: Settings, dry_run: bool = False) -> list
         candles = db.load_candles(conn, asset, cfg.timeframe, now - _history_window(cfg.calendar, cfg.tf_minutes), until)
         if candles.empty:
             log.info("[%s] Không có nến gần đây", asset)
+            return []
+
+        candles = fill_missing_bars(candles, cfg)
+        if candles.empty:
+            log.info("[%s] Không có nến trong giờ giao dịch gần đây", asset)
             return []
 
         df = prepare(candles, cfg, with_target=False)
@@ -63,7 +71,15 @@ def predict_asset(asset: str, settings: Settings, dry_run: bool = False) -> list
             log.info("[%s] Không mã nào có đủ nến mới để dự đoán", asset)
             return []
 
-        returns = np.clip(model.predict(latest[features]), -MAX_ABS_RETURN, MAX_ABS_RETURN)
+        X = latest[features]
+        returns = np.clip(model.predict(X), -MAX_ABS_RETURN, MAX_ABS_RETURN)
+        # Khoảng dự đoán 80% (mô hình phân vị); luôn bao lấy dự đoán chính
+        if quantile is not None:
+            bounds = np.clip(np.sort(quantile.predict(X), axis=1), -MAX_ABS_RETURN, MAX_ABS_RETURN)
+            lows, highs = np.minimum(bounds[:, 0], returns), np.maximum(bounds[:, 1], returns)
+        else:
+            lows = highs = [None] * len(returns)
+        reasons = explain(model, X, local_minute_of_day(latest["open_time"]))
         confidence = meta["metrics"].get("dir_acc")
         confidence = None if confidence is None or math.isnan(confidence) else round(float(confidence), 4)
         rows = [
@@ -75,9 +91,12 @@ def predict_asset(asset: str, settings: Settings, dry_run: bool = False) -> list
                 "base_price": float(row.close),
                 "predicted_price": float(row.close * math.exp(ret)),
                 "predicted_return": float(ret),
+                "lower_price": None if lo is None else float(row.close * math.exp(lo)),
+                "upper_price": None if hi is None else float(row.close * math.exp(hi)),
                 "confidence": confidence,
+                "explanation": why,
             }
-            for row, ret in zip(latest.itertuples(index=False), returns)
+            for row, ret, lo, hi, why in zip(latest.itertuples(index=False), returns, lows, highs, reasons)
         ]
         if not dry_run:
             db.upsert_predictions(conn, rows)

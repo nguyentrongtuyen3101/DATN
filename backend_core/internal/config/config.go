@@ -62,6 +62,7 @@ type Config struct {
 	RabbitMQ   RabbitMQConfig
 	Entra      EntraConfig
 	CandleCron string
+	RiskCron   string // tính lại hồ sơ rủi ro (mặc định mỗi giờ, phút thứ 7)
 	// Lượt gộp nến đầu tiên sau khi khởi động quét lại tick ghi trong khoảng này
 	CandleStartupLookback time.Duration
 	Retention             RetentionConfig
@@ -123,6 +124,7 @@ func Load() *Config {
 			ExtensionsAppID:    getEnv("ENTRA_EXTENSIONS_APP_ID", ""),
 		},
 		CandleCron:            getEnv("CANDLE_AGGREGATION_CRON", "*/30 * * * * *"),
+		RiskCron:              getEnv("RISK_CRON", "0 7 * * * *"),
 		CandleStartupLookback: getEnvDuration("CANDLE_STARTUP_LOOKBACK", 24*time.Hour),
 		DataCollectorURL:      getEnv("DATA_COLLECTOR_URL", "http://localhost:3001"),
 		MLServiceURL:          getEnv("ML_SERVICE_URL", "http://localhost:8000"),

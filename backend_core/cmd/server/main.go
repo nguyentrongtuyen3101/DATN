@@ -59,6 +59,7 @@ func main() {
 	priceRepo := postgres.NewPriceRepository(pgPool)
 	candleRepo := postgres.NewCandleRepository(pgPool)
 	principalRepo := postgres.NewPrincipalRepository(pgPool)
+	predictionRepo := postgres.NewPredictionRepository(pgPool)
 
 	// Giá lưu xong được phát realtime cho các kết nối SSE đang xem mã đó
 	priceHub := infrastructure.NewPriceHub()
@@ -72,9 +73,13 @@ func main() {
 		market.NewGetLatestPriceUsecase(symbolRepo, priceRepo),
 		market.NewGetCandlesUsecase(symbolRepo, candleRepo),
 		analytics.NewCalculateIndicatorUsecase(symbolRepo, candleRepo),
-		market.NewGetPredictionsUsecase(symbolRepo, postgres.NewPredictionRepository(pgPool)),
+		market.NewGetPredictionsUsecase(symbolRepo, predictionRepo),
 		market.NewTopSymbolsUsecase(symbolRepo),
+		market.NewTopSignalsUsecase(predictionRepo),
+		market.NewPredictionAccuracyUsecase(symbolRepo, predictionRepo),
 	)
+	analysisRepo := postgres.NewAnalysisRepository(pgPool)
+	riskUsecase := analytics.NewRiskUsecase(symbolRepo, analysisRepo)
 	if cfg.App.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -114,8 +119,10 @@ func main() {
 					priceHub,
 				),
 				admin.NewStatsUsecase(principalAdminRepo, profileDirectory),
+				admin.NewMLMonitorUsecase(infrastructure.NewMLServiceClient(cfg.MLServiceURL), postgres.NewMLMonitorRepository(pgPool)),
 			),
 			handler.NewProfileHandler(profile.NewUsecase(profileDirectory)),
+			handler.NewAnalysisHandler(analytics.NewAnomaliesUsecase(analysisRepo), riskUsecase),
 			authenticate,
 		),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -157,6 +164,22 @@ func main() {
 	}
 	p := purgeOldDataUsecase.Policy()
 	log.Printf("📅 Job dọn dữ liệu cũ đã lập lịch: %s (giữ tick %s, nến %v; 0 / không có = giữ mãi)", cfg.Retention.Cron, p.Prices, p.Candles)
+
+	// Hồ sơ rủi ro từng mã: tính lại mỗi giờ từ nến 1 giờ, và 1 lần ngay khi khởi động
+	refreshRisk := func() {
+		started := time.Now()
+		n, err := riskUsecase.Refresh(ctx)
+		if err != nil {
+			log.Printf("❌ Lỗi tính hồ sơ rủi ro: %v", err)
+			return
+		}
+		log.Printf("📊 Đã tính hồ sơ rủi ro %d mã trong %s", n, time.Since(started).Round(time.Millisecond))
+	}
+	if _, err := scheduler.AddFunc(cfg.RiskCron, refreshRisk); err != nil {
+		log.Fatalf("❌ RISK_CRON=%q không hợp lệ: %v", cfg.RiskCron, err)
+	}
+	log.Printf("📅 Job tính hồ sơ rủi ro đã lập lịch: %s", cfg.RiskCron)
+	go refreshRisk()
 
 	scheduler.Start()
 

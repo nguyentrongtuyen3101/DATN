@@ -1,11 +1,15 @@
 import { apiGet } from '@/lib/http'
 
 import type {
+  Anomaly,
   CandleList,
   IndicatorResponse,
   IndicatorType,
   LatestPrice,
+  PredictionAccuracy,
   PredictionList,
+  PredictionSignal,
+  RiskProfile,
   Timeframe,
 } from './types'
 
@@ -40,3 +44,13 @@ export const getPredictions = async (ticker: string, hours = 24) => {
   const list = await apiGet<PredictionList>(`/predictions/${encodeURIComponent(ticker)}`, { hours })
   return list.predictions
 }
+
+export const getSignals = (limit: number) => apiGet<PredictionSignal[]>('/signals', { n: limit })
+
+export const getPredictionAccuracy = (ticker: string, days = 7) =>
+  apiGet<PredictionAccuracy>(`/predictions/${encodeURIComponent(ticker)}/accuracy`, { days })
+
+export const getAnomalies = (limit: number) => apiGet<Anomaly[]>('/anomalies', { n: limit })
+
+export const getRisk = (ticker: string) =>
+  apiGet<RiskProfile>(`/risk/${encodeURIComponent(ticker)}`)
