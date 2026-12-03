@@ -262,7 +262,12 @@ function QueueRow({ queue }: { queue: QueueStatus }) {
       <TableCell>
         <code className="text-xs">{queue.name}</code>
         {queue.error && (
-          <p className="text-destructive text-xs">{t('admin.system.queueMissing')}</p>
+          <p className="text-destructive text-xs">
+            {/* RabbitMQ báo 404 NOT_FOUND = queue chưa tồn tại; lỗi khác = backend đang mất kết nối RabbitMQ */}
+            {queue.error.includes('NOT_FOUND')
+              ? t('admin.system.queueMissing')
+              : t('admin.system.queueUnreachable')}
+          </p>
         )}
       </TableCell>
       <TableCell className="text-right tabular-nums">

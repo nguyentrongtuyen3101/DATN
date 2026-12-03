@@ -398,6 +398,7 @@
       "messages": "Đang chờ",
       "consumers": "Consumer",
       "queueMissing": "Chưa được khai báo",
+      "queueUnreachable": "Backend đang mất kết nối RabbitMQ",
       "dlqWarning": "Có message lỗi cần xem",
       "backlogWarning": "Đang dồn, xử lý không kịp",
       "symbols": "Danh mục mã",

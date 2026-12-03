@@ -61,11 +61,12 @@ func shardOf(symbol string, workers int) int {
 // Start bắt đầu consume message từ queue, block cho tới khi context bị huỷ (đợi các worker xử lý xong tick
 // đang cầm rồi mới trả về).
 func (c *PriceConsumer) Start(ctx context.Context) error {
-	msgs, err := c.conn.Channel.Consume(c.queue, "", false, false, false, false, nil)
-	if err != nil {
-		return err
+	msgs, ch, ok := subscribe(ctx, c.conn, c.queue)
+	if !ok {
+		return nil
 	}
-	log.Printf("👂 Bắt đầu consume queue: %s (%d worker)", c.queue, c.workers)
+	// Đóng channel SAU khi các worker xử lý xong (defer chạy ngược thứ tự) để ack được tick đang cầm
+	defer func() { ch.Close() }()
 
 	jobs := make([]chan priceJob, c.workers)
 	var wg sync.WaitGroup
@@ -97,8 +98,13 @@ func (c *PriceConsumer) Start(ctx context.Context) error {
 			c.logStats()
 		case d, ok := <-msgs:
 			if !ok {
-				log.Println("⚠️ Channel message giá đã đóng")
-				return nil
+				// Mất kết nối RabbitMQ: tick chưa ack sẽ được RabbitMQ giao lại -> mở consume lại khi có kết nối
+				log.Println("⚠️ Channel message giá đã đóng - chờ kết nối lại")
+				ch.Close()
+				if msgs, ch, ok = subscribe(ctx, c.conn, c.queue); !ok {
+					return nil
+				}
+				continue
 			}
 			input, ok := decodePrice(d)
 			if !ok {
@@ -176,7 +182,7 @@ func (c *PriceConsumer) logStats() {
 
 // queueDepth hỏi số message chờ trên channel riêng (không dùng chung channel đang consume / ack).
 func (c *PriceConsumer) queueDepth() (int, error) {
-	ch, err := c.conn.Conn.Channel()
+	ch, err := c.conn.Channel()
 	if err != nil {
 		return 0, err
 	}

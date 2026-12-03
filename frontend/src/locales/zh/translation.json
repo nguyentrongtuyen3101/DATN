@@ -398,6 +398,7 @@
       "messages": "等待中",
       "consumers": "消费者",
       "queueMissing": "尚未声明",
+      "queueUnreachable": "后端与 RabbitMQ 的连接已断开",
       "dlqWarning": "有待检查的失败消息",
       "backlogWarning": "积压，处理不及",
       "symbols": "代码目录",

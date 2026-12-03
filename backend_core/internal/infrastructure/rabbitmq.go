@@ -3,6 +3,9 @@ package infrastructure
 import (
 	"fmt"
 	"log"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
@@ -10,11 +13,20 @@ import (
 	"github.com/nguyentrongtuyen3101/backend_core/internal/domain"
 )
 
-// RabbitMQConn gói lại connection + channel, để nơi khác chỉ cần Channel để consume.
+// RabbitMQConn giữ kết nối RabbitMQ và TỰ KẾT NỐI LẠI khi mất (RabbitMQ restart, mạng chập chờn, máy ngủ):
+// trước đây mất kết nối 1 lần là consumer dừng hẳn, tick dồn trong queue tới khi restart backend.
+// Mỗi consumer mở channel riêng qua Consume; khi channel đóng, consumer gọi lại Consume để nhận kết nối mới.
 type RabbitMQConn struct {
-	Conn    *amqp.Connection
-	Channel *amqp.Channel
+	cfg    config.RabbitMQConfig
+	mu     sync.RWMutex
+	conn   *amqp.Connection
+	closed atomic.Bool
 }
+
+const (
+	reconnectMinDelay = time.Second
+	reconnectMaxDelay = 30 * time.Second
+)
 
 // NewRabbitMQConn kết nối RabbitMQ và tự khai báo toàn bộ topology cần để consume,
 // nên không phụ thuộc Data_Collector phải chạy trước:
@@ -25,31 +37,88 @@ type RabbitMQConn struct {
 // Tham số exchange/queue PHẢI khớp với Data_Collector (src/publishers/rabbitmq.publisher.js),
 // lệch 1 tham số là RabbitMQ trả PRECONDITION_FAILED và đóng channel.
 func NewRabbitMQConn(cfg *config.Config) (*RabbitMQConn, error) {
-	conn, err := amqp.Dial(cfg.RabbitMQ.URL)
+	r := &RabbitMQConn{cfg: cfg.RabbitMQ}
+	conn, err := r.dial()
+	if err != nil {
+		return nil, err
+	}
+	r.conn = conn
+	go r.watch(conn)
+	log.Println("✅ Kết nối RabbitMQ thành công")
+	return r, nil
+}
+
+// dial mở kết nối mới và khai báo lại topology (queue durable vẫn còn, khai báo lại không mất message).
+func (r *RabbitMQConn) dial() (*amqp.Connection, error) {
+	conn, err := amqp.Dial(r.cfg.URL)
 	if err != nil {
 		return nil, fmt.Errorf("không kết nối được RabbitMQ: %w", err)
 	}
-
 	ch, err := conn.Channel()
 	if err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("không mở được channel RabbitMQ: %w", err)
 	}
-
-	r := &RabbitMQConn{Conn: conn, Channel: ch}
-
-	if err := ch.Qos(cfg.RabbitMQ.PrefetchCount, 0, false); err != nil {
-		r.Close()
-		return nil, fmt.Errorf("không set được QoS: %w", err)
-	}
-
-	if err := declareTopology(ch, cfg.RabbitMQ); err != nil {
-		r.Close()
+	defer ch.Close()
+	if err := declareTopology(ch, r.cfg); err != nil {
+		conn.Close()
 		return nil, err
 	}
+	return conn, nil
+}
 
-	log.Println("✅ Kết nối RabbitMQ thành công")
-	return r, nil
+// watch chờ kết nối đóng rồi kết nối lại (lùi dần 1s -> 30s) cho tới khi được hoặc backend tắt.
+func (r *RabbitMQConn) watch(conn *amqp.Connection) {
+	reason := <-conn.NotifyClose(make(chan *amqp.Error, 1))
+	if r.closed.Load() {
+		return
+	}
+	log.Printf("⚠️ Mất kết nối RabbitMQ (%v) - đang kết nối lại", reason)
+	delay := reconnectMinDelay
+	for !r.closed.Load() {
+		next, err := r.dial()
+		if err == nil {
+			r.mu.Lock()
+			r.conn = next
+			r.mu.Unlock()
+			log.Println("✅ Đã kết nối lại RabbitMQ")
+			go r.watch(next)
+			return
+		}
+		log.Printf("⚠️ Kết nối lại RabbitMQ thất bại, thử lại sau %s: %v", delay, err)
+		time.Sleep(delay)
+		delay = min(delay*2, reconnectMaxDelay)
+	}
+}
+
+func (r *RabbitMQConn) current() *amqp.Connection {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.conn
+}
+
+// Channel mở channel mới trên kết nối hiện tại (lỗi nếu đang mất kết nối).
+func (r *RabbitMQConn) Channel() (*amqp.Channel, error) {
+	return r.current().Channel()
+}
+
+// Consume mở channel riêng (đặt prefetch) và bắt đầu nhận message của queue. Channel đóng (mất kết nối)
+// thì kênh message trả về cũng đóng -> người gọi đóng channel cũ rồi gọi lại Consume.
+func (r *RabbitMQConn) Consume(queue string) (<-chan amqp.Delivery, *amqp.Channel, error) {
+	ch, err := r.Channel()
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := ch.Qos(r.cfg.PrefetchCount, 0, false); err != nil {
+		ch.Close()
+		return nil, nil, fmt.Errorf("không set được QoS: %w", err)
+	}
+	msgs, err := ch.Consume(queue, "", false, false, false, false, nil)
+	if err != nil {
+		ch.Close()
+		return nil, nil, err
+	}
+	return msgs, ch, nil
 }
 
 func declareTopology(ch *amqp.Channel, rc config.RabbitMQConfig) error {
@@ -105,13 +174,10 @@ func declareQueueWithDLQ(ch *amqp.Channel, queue, exchange, dlx string) error {
 	return nil
 }
 
+// Close đóng kết nối và tắt tự kết nối lại (gọi khi backend dừng).
 func (r *RabbitMQConn) Close() {
-	if r.Channel != nil {
-		r.Channel.Close()
-	}
-	if r.Conn != nil {
-		r.Conn.Close()
-	}
+	r.closed.Store(true)
+	r.current().Close()
 }
 
 // QueueStats hỏi số message chờ / consumer của từng queue. Mỗi queue dùng 1 channel riêng: hỏi queue chưa
@@ -120,7 +186,7 @@ func (r *RabbitMQConn) QueueStats(names []string) []domain.QueueStatus {
 	out := make([]domain.QueueStatus, 0, len(names))
 	for _, name := range names {
 		status := domain.QueueStatus{Name: name}
-		ch, err := r.Conn.Channel()
+		ch, err := r.Channel()
 		if err != nil {
 			status.Error = err.Error()
 			out = append(out, status)

@@ -398,6 +398,7 @@
       "messages": "Waiting",
       "consumers": "Consumers",
       "queueMissing": "Not declared yet",
+      "queueUnreachable": "Backend lost its RabbitMQ connection",
       "dlqWarning": "Has failed messages to review",
       "backlogWarning": "Backing up, consumer too slow",
       "symbols": "Symbol catalog",

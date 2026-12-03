@@ -22,12 +22,11 @@ func NewSymbolConsumer(conn *infrastructure.RabbitMQConn, uc *processor.SyncSymb
 }
 
 func (c *SymbolConsumer) Start(ctx context.Context) error {
-	msgs, err := c.conn.Channel.Consume(c.queue, "", false, false, false, false, nil)
-	if err != nil {
-		return err
+	msgs, ch, ok := subscribe(ctx, c.conn, c.queue)
+	if !ok {
+		return nil
 	}
-
-	log.Printf("👂 Bắt đầu consume queue: %s", c.queue)
+	defer func() { ch.Close() }()
 
 	for {
 		select {
@@ -37,8 +36,12 @@ func (c *SymbolConsumer) Start(ctx context.Context) error {
 
 		case d, ok := <-msgs:
 			if !ok {
-				log.Println("⚠️ Channel message đã đóng")
-				return nil
+				log.Println("⚠️ Channel message symbol đã đóng - chờ kết nối lại")
+				ch.Close()
+				if msgs, ch, ok = subscribe(ctx, c.conn, c.queue); !ok {
+					return nil
+				}
+				continue
 			}
 			c.handleDelivery(ctx, d)
 		}
