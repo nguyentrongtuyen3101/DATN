@@ -10,7 +10,9 @@ import {
   type ISeriesApi,
   type PriceFormat,
   type SeriesType,
+  type LineData,
   type UTCTimestamp,
+  type WhitespaceData,
 } from 'lightweight-charts'
 import { useEffect, useRef, type CSSProperties } from 'react'
 
@@ -457,11 +459,12 @@ export function CandleChart({
     const series = seriesRef.current
     if (!series) return
     const points = FORECAST_TIMEFRAMES.includes(timeframe) ? forecastPoints(forecast ?? []) : []
-    series.forecast.mid.setData(points.map((pt) => ({ time: pt.time, value: pt.mid })))
+    const candleTimes = candles.map((c) => toChartTime(c.time))
     const bounded = points.filter((pt) => pt.lower != null && pt.upper != null)
-    series.forecast.upper.setData(bounded.map((pt) => ({ time: pt.time, value: pt.upper! })))
-    series.forecast.lower.setData(bounded.map((pt) => ({ time: pt.time, value: pt.lower! })))
-  }, [forecast, timeframe, layoutKey])
+    series.forecast.mid.setData(withGaps(points, candleTimes, (pt) => pt.mid))
+    series.forecast.upper.setData(withGaps(bounded, candleTimes, (pt) => pt.upper!))
+    series.forecast.lower.setData(withGaps(bounded, candleTimes, (pt) => pt.lower!))
+  }, [forecast, candles, timeframe, layoutKey])
 
   // 5. Giá realtime: cập nhật nến cuối (hoặc mở nến mới) ngay khi có tick, không vẽ lại cả biểu đồ
   function applyTick(tick: LatestPrice) {
@@ -517,6 +520,31 @@ function forecastPoints(predictions: Prediction[]) {
   return [...byTime.entries()]
     .sort(([a], [b]) => a - b)
     .map(([time, v]) => ({ time: time as UTCTimestamp, ...v }))
+}
+
+/** Hai dự đoán liền nhau cách nhau quá chừng này (giây) mà giữa đó vẫn có nến = mô hình đã ngừng dự đoán. */
+const FORECAST_GAP_SECONDS = 15 * 60
+
+/**
+ * Điểm dự đoán -> dữ liệu đường, ngắt đường ở khoảng mô hình không dự đoán (backend / ML dừng) thay vì nối
+ * thẳng 1 vệt dài qua nhiều giờ. Điểm ngắt đặt đúng thời điểm 1 cây nến có sẵn để không chèn thêm cột lạ vào
+ * trục thời gian; không có nến ở giữa (nghỉ trưa, qua đêm của cổ phiếu) thì 2 điểm vốn sát nhau -> giữ nối.
+ */
+function withGaps<T extends { time: UTCTimestamp }>(
+  points: T[],
+  candleTimes: number[],
+  value: (pt: T) => number,
+): (LineData | WhitespaceData)[] {
+  const out: (LineData | WhitespaceData)[] = []
+  points.forEach((pt, i) => {
+    const prev = points[i - 1]
+    if (prev && pt.time - prev.time > FORECAST_GAP_SECONDS) {
+      const breakAt = candleTimes.find((t) => t > prev.time && t < pt.time)
+      if (breakAt !== undefined) out.push({ time: breakAt as UTCTimestamp })
+    }
+    out.push({ time: pt.time, value: value(pt) })
+  })
+  return out
 }
 
 function setLine(
