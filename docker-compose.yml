@@ -95,6 +95,8 @@ services:
     environment:
       TZ: Asia/Ho_Chi_Minh
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      # debug ghi từng giá (hàng trăm dòng / giây) -> log Docker chỉ giữ được ~2 giờ, không còn gì để tra sự cố
+      LOG_LEVEL: info
     volumes:
       - collector_data:/app/data
     ports:

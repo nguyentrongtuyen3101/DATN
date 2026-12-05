@@ -23,6 +23,8 @@ const PROTOCOL = "1.3"; // ASP.NET SignalR đời cũ, theo SDK ssi-fcdata
 const SILENCE_TIMEOUT_MS = 45 * 1000;
 const RECONNECT_MIN_MS = 5 * 1000;
 const RECONNECT_MAX_MS = 60 * 1000;
+// Bản tin có thời điểm (đầu phút) cũ hơn chừng này không được tính là "đang có dữ liệu streaming"
+const FRESH_DATA_MS = 3 * 60 * 1000;
 const STATS_INTERVAL_MS = 60 * 1000;
 
 /**
@@ -70,6 +72,15 @@ class SsiStreamCollector {
   }
 
   /** Mã có dữ liệu streaming trong khoảng maxAgeMs gần đây -> job REST bỏ qua mã này. */
+  /**
+   * Đánh dấu mã có dữ liệu streaming - chỉ khi bản tin mang thời điểm gần đây. SSI có lúc gửi lặp lại bản tin cũ
+   * (thời điểm đứng yên): nếu vẫn tính là "đang có streaming" thì job REST không lấy bù và mã đứng im cả phiên
+   * (4/12/2026: 25 chỉ số HOSE dừng ở 09:02 suốt ngày dù luồng vẫn kết nối).
+   */
+  markSeen(symbol, dataTimeMs) {
+    if (Date.now() - dataTimeMs < FRESH_DATA_MS) this.lastSeen.set(symbol, Date.now());
+  }
+
   isFresh(symbol, maxAgeMs = 2 * 60 * 1000) {
     const seen = this.lastSeen.get(symbol);
     return seen !== undefined && Date.now() - seen < maxAgeMs;
@@ -177,7 +188,7 @@ class SsiStreamCollector {
     // Chỉ cổ phiếu đã đăng ký với backend (luồng có cả chứng quyền, phái sinh, trái phiếu...)
     if (!trade || !symbolStore.hasStock(trade.symbol)) return;
     this.stats.trades++;
-    this.lastSeen.set(trade.symbol, Date.now());
+    this.markSeen(trade.symbol, trade.minute.valueOf());
     const bar = this.bars.apply(trade);
     if (bar) this.pending.set(`${bar.symbol}|${bar.timestamp}`, bar);
   }
@@ -186,7 +197,7 @@ class SsiStreamCollector {
     const price = toIndexPrice(content);
     if (!price || !symbolStore.hasIndex(price.symbol)) return;
     this.stats.indices++;
-    this.lastSeen.set(price.symbol, Date.now());
+    this.markSeen(price.symbol, Date.parse(price.timestamp));
     this.pending.set(`${price.symbol}|${price.timestamp}`, price);
   }
 
