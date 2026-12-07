@@ -17,6 +17,7 @@ import {
   PriceChange,
   RiskCard,
   computeChange,
+  forecastHoursFor,
   formatPrice,
   formatTime,
   formatVolume,
@@ -213,8 +214,14 @@ function ChartCard({ symbol, beginner }: { symbol: MarketSymbol; beginner: boole
   const canUseIndicators = hasRole('user')
 
   const candles = useCandles(symbol.ticker, timeframe, CANDLE_LIMIT)
-  // Dự đoán vẽ đè lên biểu đồ - cùng truy vấn với thẻ Dự đoán AI bên dưới (dùng chung cache)
-  const predictions = usePredictions(symbol.ticker, canUseIndicators)
+  // Dự đoán vẽ đè lên biểu đồ: lấy đủ khoảng các nến đang hiện (cổ phiếu sáng thứ Hai vẫn thấy dự đoán thứ Sáu);
+  // khung không vẽ dự đoán thì không tải
+  const forecastHours = forecastHoursFor(timeframe, candles.data)
+  const predictions = usePredictions(
+    symbol.ticker,
+    canUseIndicators && forecastHours !== null,
+    forecastHours ?? undefined,
+  )
   // Số lần gọi hook cố định; chỉ báo nào chưa bật thì query không chạy
   const queries = {
     bb: useIndicator(

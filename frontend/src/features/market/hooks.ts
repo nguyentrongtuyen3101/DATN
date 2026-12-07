@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
 import { ApiError } from '@/lib/http'
@@ -23,7 +23,8 @@ export const marketKeys = {
     [...marketKeys.all, 'candles', ticker, timeframe, limit] as const,
   indicator: (ticker: string, type: IndicatorType, timeframe: Timeframe, limit: number) =>
     [...marketKeys.all, 'indicator', ticker, type, timeframe, limit] as const,
-  predictions: (ticker: string) => [...marketKeys.all, 'predictions', ticker] as const,
+  predictions: (ticker: string, hours: number) =>
+    [...marketKeys.all, 'predictions', ticker, hours] as const,
   signals: (limit: number) => [...marketKeys.all, 'signals', limit] as const,
   accuracy: (ticker: string) => [...marketKeys.all, 'accuracy', ticker] as const,
   anomalies: (limit: number) => [...marketKeys.all, 'anomalies', limit] as const,
@@ -94,12 +95,24 @@ export function useIndicator(
   })
 }
 
-/** Dự đoán giá của ML service; enabled = false khi người dùng chưa đăng nhập. */
-export function usePredictions(ticker: string, enabled: boolean) {
+/** Khoảng mặc định: đủ cho thẻ Dự đoán AI (dự đoán còn hiệu lực + độ chính xác gần đây). */
+export const DEFAULT_PREDICTION_HOURS = 24
+
+/**
+ * Dự đoán giá của ML service trong `hours` giờ gần nhất; enabled = false khi người dùng chưa đăng nhập.
+ * Cùng ticker + hours thì dùng chung cache (biểu đồ và thẻ Dự đoán AI).
+ */
+export function usePredictions(
+  ticker: string,
+  enabled: boolean,
+  hours: number = DEFAULT_PREDICTION_HOURS,
+) {
   return useQuery({
-    queryKey: marketKeys.predictions(ticker),
-    queryFn: () => getPredictions(ticker),
+    queryKey: marketKeys.predictions(ticker, hours),
+    queryFn: () => getPredictions(ticker, hours),
     enabled,
+    // Đổi khoảng giờ (đổi khung / nến trượt sang ngày mới) -> giữ dữ liệu cũ tới khi có bản mới, không chớp trống
+    placeholderData: keepPreviousData,
     // ML service dự đoán mỗi khi có nến 5 phút mới
     refetchInterval: 60_000,
   })

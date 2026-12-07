@@ -22,6 +22,7 @@ import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 import { createCrosshairTimeFormatter, createTickMarkFormatter, toChartTime } from '../chart-time'
+import { FORECAST_TIMEFRAMES } from '../forecast'
 import { useLivePrice } from '../hooks'
 import { formatPrice, priceDigits } from '../quote'
 import type {
@@ -51,8 +52,6 @@ type CandleChartProps = {
   forecast?: Prediction[]
   className?: string
 }
-
-const FORECAST_TIMEFRAMES: Timeframe[] = ['1m', '5m']
 
 type ChartSeries = {
   candles: ISeriesApi<'Candlestick'>

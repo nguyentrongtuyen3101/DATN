@@ -1,4 +1,5 @@
 export { CandleChart, type IndicatorData } from './components/candle-chart'
+export { forecastHoursFor } from './forecast'
 export { MarketStatus } from './components/market-status'
 export { PriceChange } from './components/price-change'
 export { Sparkline } from './components/sparkline'
