@@ -41,6 +41,12 @@ def test_index_has_no_volume_features():
     assert "vol_z_48" not in feature_columns(ASSETS["index"])
 
 
+def test_dow_not_trained_but_still_computed(candles):
+    # Không train bằng thứ trong tuần nữa, nhưng mô hình cũ (bộ đặc trưng có dow) vẫn cần cột này để dự đoán
+    assert all("dow" not in feature_columns(cfg) for cfg in ASSETS.values())
+    assert prepare(candles, CRYPTO)["dow"].between(0, 6).all()
+
+
 def test_filter_symbols_drops_illiquid(candles):
     thin = candles.copy()
     thin.loc[thin["symbol_id"] == "id-B", "volume"] = 0.001

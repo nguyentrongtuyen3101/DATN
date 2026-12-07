@@ -40,7 +40,9 @@ VOLUME_FEATURES = [
     "vol_z_48",  # log khối lượng so với trung bình 48 nến (z-score)
     "vol_ratio_12",  # log(khối lượng / trung bình 12 nến)
 ]
-TIME_FEATURES = ["tod_sin", "tod_cos", "dow"]  # giờ trong ngày (dạng vòng) + thứ trong tuần
+# Giờ trong ngày (dạng vòng). Bỏ "dow" (thứ trong tuần) từ 7/12/2026: mới ~8 tuần dữ liệu = ~8 mẫu mỗi thứ, mô hình
+# học thuộc (dow đứng đầu độ quan trọng ở cổ phiếu / chỉ số, ~14% ở crypto) thay vì học quy luật.
+TIME_FEATURES = ["tod_sin", "tod_cos"]
 
 # Số nến đầu mỗi đoạn chưa đủ dữ liệu để tính đặc trưng (cửa sổ dài nhất 48, MACD cần 26 + 9)
 WARMUP_BARS = 48
@@ -179,6 +181,8 @@ def prepare(df: pd.DataFrame, cfg: AssetConfig, with_target: bool = True) -> pd.
     minute = local_minute_of_day(df["open_time"])
     df["tod_sin"] = np.sin(2 * np.pi * minute / 1440)
     df["tod_cos"] = np.cos(2 * np.pi * minute / 1440)
+    # Không còn trong TIME_FEATURES nhưng vẫn tính: mô hình train trước 7/12/2026 (lưu bộ đặc trưng có dow) vẫn
+    # dự đoán được cho tới lượt train mới thay thế
     df["dow"] = df["open_time"].dt.tz_convert("Asia/Ho_Chi_Minh").dt.day_of_week.to_numpy()
 
     if with_target:
