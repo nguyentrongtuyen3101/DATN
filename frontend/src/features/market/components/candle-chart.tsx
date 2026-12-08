@@ -457,8 +457,14 @@ export function CandleChart({
   useEffect(() => {
     const series = seriesRef.current
     if (!series) return
-    const points = FORECAST_TIMEFRAMES.includes(timeframe) ? forecastPoints(forecast ?? []) : []
     const candleTimes = candles.map((c) => toChartTime(c.time))
+    // Chỉ vẽ từ nến đầu tiên trở đi: điểm cũ hơn bị chèn vào ĐẦU trục thời gian, mà biểu đồ giữ khung nhìn theo
+    // số thứ tự cột -> khung nhìn trượt lùi về quá khứ, phần lớn biểu đồ chỉ còn chấm dự đoán không có nến
+    const firstCandle = candleTimes[0]
+    const points =
+      FORECAST_TIMEFRAMES.includes(timeframe) && firstCandle !== undefined
+        ? forecastPoints(forecast ?? []).filter((pt) => pt.time >= firstCandle)
+        : []
     const bounded = points.filter((pt) => pt.lower != null && pt.upper != null)
     series.forecast.mid.setData(withGaps(points, candleTimes, (pt) => pt.mid))
     series.forecast.upper.setData(withGaps(bounded, candleTimes, (pt) => pt.upper!))
