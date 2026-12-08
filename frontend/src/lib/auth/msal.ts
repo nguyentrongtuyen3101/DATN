@@ -20,7 +20,7 @@ export const msalInstance = await CustomAuthPublicClientApplication.create({
     authority: env.entraAuthority,
     // ciamlogin.com không nằm trong danh sách authority mặc định của MSAL -> khai báo tin cậy
     knownAuthorities: [new URL(env.entraAuthority).hostname],
-    // Phải khớp redirect URI kiểu SPA đã đăng ký trên Entra (http://localhost:5173)
+    // Phải khớp redirect URI kiểu SPA đã đăng ký trên Entra (http://localhost:25173)
     redirectUri: window.location.origin,
     postLogoutRedirectUri: window.location.origin,
   },

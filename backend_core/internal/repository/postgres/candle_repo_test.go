@@ -13,7 +13,7 @@ import (
 
 // Integration test - cần Postgres đã chạy đủ migration, ví dụ:
 //
-//	TEST_DATABASE_URL="postgres://user:pass@localhost:5432/datn_test?sslmode=disable" go test ./internal/repository/postgres/
+//	TEST_DATABASE_URL="postgres://user:pass@localhost:25432/datn_test?sslmode=disable" go test ./internal/repository/postgres/
 //
 // Nên dùng DB riêng cho test. Test tự xoá dữ liệu nó tạo ra khi kết thúc.
 

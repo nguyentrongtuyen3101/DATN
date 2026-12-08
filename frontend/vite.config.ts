@@ -15,12 +15,12 @@ export default defineConfig(({ mode }) => {
       alias: { '@': path.resolve(import.meta.dirname, 'src') },
     },
     server: {
-      // Cổng phải khớp redirect URI đã đăng ký trên Entra (http://localhost:5173) -> không tự nhảy cổng khác
-      port: 5173,
+      // Cổng phải khớp redirect URI đã đăng ký trên Entra (http://localhost:25173) -> không tự nhảy cổng khác
+      port: 25173,
       strictPort: true,
       // Gọi /api cùng origin rồi Vite chuyển tiếp sang backend Go -> không cần cấu hình CORS
       proxy: {
-        '/api': 'http://localhost:8080',
+        '/api': 'http://localhost:28080',
         // API đăng nhập native của Entra không hỗ trợ CORS -> trình duyệt gọi cùng origin, Vite chuyển tiếp
         ...(authorityUrl && {
           '/auth-api': {

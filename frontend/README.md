@@ -7,7 +7,7 @@ React + Vite + TypeScript, đăng nhập bằng Microsoft Entra External ID (MSA
 ```bash
 cp .env.example .env.local   # điền giá trị Entra (định danh công khai, không phải bí mật)
 npm install
-npm run dev                  # http://localhost:5173 - cổng cố định, khớp redirect URI trên Entra
+npm run dev                  # http://localhost:25173 - cổng cố định, khớp redirect URI trên Entra
 ```
 
 Cần `backend_core` chạy ở cổng 8080: Vite chuyển tiếp `/api` sang đó nên không cần CORS.

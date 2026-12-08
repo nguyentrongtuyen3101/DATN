@@ -126,8 +126,8 @@ func Load() *Config {
 		CandleCron:            getEnv("CANDLE_AGGREGATION_CRON", "*/30 * * * * *"),
 		RiskCron:              getEnv("RISK_CRON", "0 7 * * * *"),
 		CandleStartupLookback: getEnvDuration("CANDLE_STARTUP_LOOKBACK", 24*time.Hour),
-		DataCollectorURL:      getEnv("DATA_COLLECTOR_URL", "http://localhost:3001"),
-		MLServiceURL:          getEnv("ML_SERVICE_URL", "http://localhost:8000"),
+		DataCollectorURL:      getEnv("DATA_COLLECTOR_URL", "http://localhost:23001"),
+		MLServiceURL:          getEnv("ML_SERVICE_URL", "http://localhost:28000"),
 		QueueML:               getEnv("RABBITMQ_QUEUE_ML", "ml-service-queue"),
 		Retention: RetentionConfig{
 			Cron:          getEnv("RETENTION_CRON", "0 0 3 * * *"),

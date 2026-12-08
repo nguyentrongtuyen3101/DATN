@@ -21,7 +21,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-25432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -40,8 +40,8 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     ports:
-      - "5672:5672"
-      - "15672:15672" # trang quản trị http://localhost:15672
+      - "${RABBITMQ_PORT:-25672}:5672"
+      - "${RABBITMQ_UI_PORT:-35672}:15672" # trang quản trị http://localhost:35672
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -76,7 +76,7 @@ services:
       DATA_COLLECTOR_URL: http://data-collector:3001
       ML_SERVICE_URL: http://ml-service:8000
     ports:
-      - "8080:8080"
+      - "${BACKEND_PORT:-28080}:8080"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -100,7 +100,7 @@ services:
     volumes:
       - collector_data:/app/data
     ports:
-      - "3001:3001"
+      - "${COLLECTOR_PORT:-23001}:3001"
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -113,9 +113,9 @@ services:
     build: ./frontend
     # VITE_ENTRA_AUTHORITY: đích proxy /auth-api (nginx) - cùng file với lúc build
     env_file: ./frontend/.env.local
-    # Cổng 5173: trùng Redirect URI đã đăng ký trên Entra (http://localhost:5173)
+    # Cổng phải có trong Redirect URI kiểu SPA trên Entra (http://localhost:25173), đổi cổng thì thêm URI mới
     ports:
-      - "5173:80"
+      - "${FRONTEND_PORT:-25173}:80"
     depends_on:
       - backend
 
@@ -133,7 +133,7 @@ services:
     volumes:
       - ml_models:/app/models
     ports:
-      - "8000:8000"
+      - "${ML_PORT:-28000}:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
