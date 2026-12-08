@@ -19,7 +19,15 @@ from datetime import datetime, timedelta, timezone
 from . import db
 from .config import ASSETS, Settings
 from .features import feature_columns, fill_missing_bars, filter_symbols, prepare, training_rows
-from .model import QUANTILES, ModelRegistry, fit_final, fit_quantile, summarize, walk_forward
+from .model import (
+    QUANTILES,
+    ModelRegistry,
+    compare_with_current,
+    fit_final,
+    fit_quantile,
+    summarize,
+    walk_forward,
+)
 
 log = logging.getLogger(__name__)
 
@@ -53,17 +61,27 @@ def train_asset(asset: str, settings: Settings, force: bool = False, days: int |
         )
 
     log.info("[%s] Walk-forward trên %d mẫu, %d mã ...", asset, len(data), data["symbol_id"].nunique())
-    folds, best_iterations = walk_forward(data, features, cfg.horizon, n_jobs=settings.xgb_n_jobs)
+    folds, best_iterations, fold_model = walk_forward(data, features, cfg.horizon, n_jobs=settings.xgb_n_jobs)
     metrics = summarize(folds)
     if not folds:
         raise NotEnoughData(f"[{asset}] dữ liệu quá ngắn để chia lượt walk-forward")
+
+    registry = ModelRegistry(settings.models_dir)
+    comparison = compare_with_current(registry, asset, data, folds, fold_model, features)
+    if comparison is not None:
+        log.info(
+            "[%s] So với bản đang dùng trên %d dòng mới (%s -> %s): skill mới %.4f / cũ %.4f, đúng chiều %.3f / %.3f",
+            asset, comparison["rows"], comparison["from"], comparison["to"],
+            comparison["new"]["skill"], comparison["old"]["skill"],
+            comparison["new"]["dir_acc"], comparison["old"]["dir_acc"],
+        )
 
     log.info("[%s] Train mô hình cuối trên toàn bộ dữ liệu ...", asset)
     model, n_estimators = fit_final(data, features, best_iterations, settings.xgb_n_jobs)
     quantile_model = fit_quantile(data[features], data["target"], settings.xgb_n_jobs, n_estimators)
     importance = dict(sorted(zip(features, map(float, model.feature_importances_)), key=lambda kv: -kv[1]))
 
-    meta = ModelRegistry(settings.models_dir).save(
+    meta = registry.save(
         asset,
         model,
         {
@@ -88,6 +106,7 @@ def train_asset(asset: str, settings: Settings, force: bool = False, days: int |
         },
         force=force,
         quantile_model=quantile_model,
+        comparison=comparison,
     )
     return meta
 

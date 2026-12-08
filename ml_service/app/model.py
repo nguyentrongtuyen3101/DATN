@@ -35,6 +35,8 @@ EARLY_STOPPING_ROUNDS = 50
 TARGET_CLIP_QUANTILE = 0.005
 # Mô hình mới kém hơn mô hình đang dùng quá mức này (theo skill) thì không thay, trừ khi train với --force
 PROMOTE_TOLERANCE = 0.02
+# Số dòng tối thiểu để so mô hình mới / cũ trên cùng dữ liệu (ít hơn: nhiễu quá, dùng skill tự báo)
+COMPARE_MIN_ROWS = 300
 KEEP_VERSIONS = 2
 # Khoảng dự đoán 80%: mô hình phân vị (quantile regression) dự đoán phân vị 10% và 90% của return
 QUANTILES = (0.1, 0.9)
@@ -111,15 +113,17 @@ def fit_quantile(X: pd.DataFrame, y: pd.Series, n_jobs: int, n_estimators: int) 
 
 def walk_forward(
     data: pd.DataFrame, features: list[str], horizon: int, n_folds: int = 4, n_jobs: int = 2
-) -> tuple[list[dict], list[int]]:
+) -> tuple[list[dict], list[int], xgb.XGBRegressor | None]:
     """
     Nửa đầu dữ liệu (theo thời gian) chỉ dùng để train; nửa sau chia n_folds đoạn kiểm tra liên tiếp, mỗi
     đoạn được kiểm tra bằng mô hình train trên toàn bộ dữ liệu trước nó (trừ khoảng đệm horizon mốc thời gian).
-    Trả về (chỉ số từng lượt, số cây tốt nhất từng lượt).
+    Trả về (chỉ số từng lượt, số cây tốt nhất từng lượt, mô hình của lượt cuối - chưa thấy đoạn kiểm tra cuối,
+    dùng để so với mô hình đang chạy trong compare_with_current).
     """
     times = np.sort(data["open_time"].unique())
     edges = np.linspace(len(times) // 2, len(times), n_folds + 1).astype(int)
     folds, best_iterations = [], []
+    last_model = None
 
     for i in range(n_folds):
         test_lo, test_hi = edges[i], edges[i + 1]
@@ -151,7 +155,51 @@ def walk_forward(
         )
         folds.append(metrics)
         best_iterations.append(best)
-    return folds, best_iterations
+        last_model = model
+    return folds, best_iterations, last_model
+
+
+def compare_with_current(
+    registry: "ModelRegistry",
+    asset: str,
+    data: pd.DataFrame,
+    folds: list[dict],
+    fold_model: xgb.XGBRegressor | None,
+    features: list[str],
+) -> dict | None:
+    """
+    So mô hình mới với mô hình đang chạy TRÊN CÙNG DỮ LIỆU: các dòng mới hơn dữ liệu mô hình cũ đã học và nằm
+    trong đoạn kiểm tra cuối của walk-forward - cả mô hình cũ lẫn mô hình của lượt cuối đều chưa thấy chúng.
+    (So skill tự báo của 2 bản là so trên 2 giai đoạn khác nhau: giai đoạn mới khó đoán hơn thì bản mới luôn
+    "kém" và bản cũ bị giữ mãi - chỉ số đã kẹt mô hình 4/12/2026 như vậy.)
+    None = không so được (chưa có bản cũ, bản cũ thiếu thông tin, không có đủ dữ liệu mới) -> dùng skill tự báo.
+    """
+    loaded = registry.load_current(asset)
+    if loaded is None or fold_model is None or not folds:
+        return None
+    old_model, old_meta = loaded
+    old_to = (old_meta.get("data") or {}).get("to")
+    old_features = old_meta.get("features")
+    if not old_to or not old_features or not set(old_features) <= set(data.columns):
+        return None
+
+    mask = (data["open_time"] > pd.Timestamp(old_to)) & (data["open_time"] >= pd.Timestamp(folds[-1]["test_from"]))
+    rows = data[mask].dropna(subset=old_features)
+    if len(rows) < COMPARE_MIN_ROWS:
+        return None
+
+    def score(model: xgb.XGBRegressor, cols: list[str]) -> dict:
+        m = regression_metrics(rows["target"], model.predict(rows[cols]))
+        return {"skill": m["skill"], "dir_acc": m["dir_acc"], "mae": m["mae"]}
+
+    return {
+        "rows": int(len(rows)),
+        "from": str(rows["open_time"].min()),
+        "to": str(rows["open_time"].max()),
+        "old_version": old_meta.get("version"),
+        "new": score(fold_model, features),
+        "old": score(old_model, old_features),
+    }
 
 
 def summarize(folds: list[dict]) -> dict:
@@ -219,8 +267,12 @@ class ModelRegistry:
         meta: dict,
         force: bool = False,
         quantile_model: xgb.XGBRegressor | None = None,
+        comparison: dict | None = None,
     ) -> dict:
-        """Lưu phiên bản mới; chỉ đặt làm phiên bản đang dùng nếu không kém hơn bản cũ (hoặc force)."""
+        """
+        Lưu phiên bản mới; chỉ đặt làm phiên bản đang dùng nếu không kém hơn bản cũ (hoặc force).
+        comparison (compare_with_current): so trên cùng dữ liệu; không có thì so skill tự báo của 2 bản.
+        """
         base = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
         version, n = base, 1
         while (self._asset_dir(asset) / version).exists():  # 2 lần train trong cùng 1 giây
@@ -229,12 +281,21 @@ class ModelRegistry:
         meta = {**meta, "version": version, "model_name": f"xgb-{asset}-{version}"}
 
         current = self.current_meta(asset)
-        new_skill = meta["metrics"].get("skill", float("nan"))
-        old_skill = current["metrics"].get("skill", float("nan")) if current else float("nan")
+        if comparison is not None:
+            new_skill, old_skill = comparison["new"]["skill"], comparison["old"]["skill"]
+        else:
+            new_skill = meta["metrics"].get("skill", float("nan"))
+            old_skill = current["metrics"].get("skill", float("nan")) if current else float("nan")
         worse = current is not None and not np.isnan(old_skill) and (
             np.isnan(new_skill) or new_skill < old_skill - PROMOTE_TOLERANCE
         )
         meta["promoted"] = force or not worse
+        meta["promotion"] = {
+            "basis": "same_data" if comparison is not None else "own_test",
+            "new_skill": new_skill,
+            "old_skill": old_skill if current else None,
+            "comparison": comparison,
+        }
         meta["previous_version"] = current["version"] if current else None
 
         target = self._asset_dir(asset) / version
@@ -249,8 +310,9 @@ class ModelRegistry:
             self._prune(asset, keep={version, meta["previous_version"]})
         else:
             log.warning(
-                "Mô hình mới %s (skill %.4f) kém hơn bản đang dùng %s (skill %.4f): giữ bản cũ, dùng --force để thay",
+                "Mô hình mới %s (skill %.4f) kém hơn bản đang dùng %s (skill %.4f, %s): giữ bản cũ, dùng --force để thay",
                 version, new_skill, current["version"], old_skill,
+                "cùng dữ liệu" if comparison is not None else "skill tự báo",
             )
         return meta
 
