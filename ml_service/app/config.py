@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     predict_cron: str = "1-59/5 * * * *"
     predict_delay_seconds: int = 75
     lookback_days: int = 90
+    # Bù dự đoán bị thiếu (service / Docker ngừng, nghẽn) trong chừng này giờ gần đây, chạy theo BACKFILL_CRON
+    backfill_hours: int = 7 * 24
+    backfill_cron: str = "*/30 * * * *"
     xgb_n_jobs: int = 2
     timezone: str = "Asia/Ho_Chi_Minh"
     # Ít hơn chừng này dòng (mẫu train) thì không train - mô hình học trên quá ít dữ liệu chỉ ra nhiễu

@@ -37,7 +37,8 @@ TARGET_CLIP_QUANTILE = 0.005
 PROMOTE_TOLERANCE = 0.02
 # Số dòng tối thiểu để so mô hình mới / cũ trên cùng dữ liệu (ít hơn: nhiễu quá, dùng skill tự báo)
 COMPARE_MIN_ROWS = 300
-KEEP_VERSIONS = 2
+# Giữ ~1 tuần phiên bản (train mỗi ngày): backfill cần đúng mô hình đang chạy lúc hệ thống ngừng để bù dự đoán
+KEEP_VERSIONS = 7
 # Khoảng dự đoán 80%: mô hình phân vị (quantile regression) dự đoán phân vị 10% và 90% của return
 QUANTILES = (0.1, 0.9)
 
@@ -247,9 +248,25 @@ class ModelRegistry:
         meta = self.current_meta(asset)
         if meta is None:
             return None
+        return self.load_version(asset, meta), meta
+
+    def versions(self, asset: str) -> list[dict]:
+        """meta.json của mọi phiên bản còn giữ (kể cả bản không được dùng), cũ -> mới."""
+        root = self._asset_dir(asset)
+        if not root.exists():
+            return []
+        metas = []
+        for meta_path in sorted(root.glob("*/meta.json")):
+            try:
+                metas.append(json.loads(meta_path.read_text()))
+            except (OSError, ValueError):
+                log.warning("Bỏ qua %s: không đọc được", meta_path)
+        return metas
+
+    def load_version(self, asset: str, meta: dict) -> xgb.XGBRegressor:
         model = xgb.XGBRegressor()
         model.load_model(self._asset_dir(asset) / meta["version"] / "model.json")
-        return model, meta
+        return model
 
     def load_quantile(self, asset: str, meta: dict) -> xgb.XGBRegressor | None:
         """Mô hình khoảng dự đoán của phiên bản meta; None với phiên bản cũ chưa có."""
@@ -317,7 +334,7 @@ class ModelRegistry:
         return meta
 
     def _prune(self, asset: str, keep: set):
-        """Giữ KEEP_VERSIONS phiên bản: bản đang dùng + bản trước đó (để quay lại nếu cần)."""
+        """Giữ KEEP_VERSIONS phiên bản mới nhất + bản đang dùng / bản trước đó (quay lại nếu cần, backfill)."""
         versions = sorted(p for p in self._asset_dir(asset).iterdir() if p.is_dir())
         for path in versions[:-KEEP_VERSIONS]:
             if path.name not in keep:

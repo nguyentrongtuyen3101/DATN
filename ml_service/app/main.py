@@ -6,6 +6,8 @@ ML Prediction Service (FastAPI).
 - Khởi động: loại tài sản nào chưa có mô hình thì train nền (TRAIN_ON_STARTUP).
 - Train lại hằng ngày theo TRAIN_CRON; train tay: POST /train/{loại} hoặc python -m app.train.
 - Dự đoán: mỗi khi có nến 5 phút mới (tín hiệu RabbitMQ), hoặc theo PREDICT_CRON nếu không cấu hình RabbitMQ.
+- Bù dự đoán thiếu (service / Docker ngừng, nghẽn): theo BACKFILL_CRON và 1 lần sau khi khởi động; bù tay:
+  POST /backfill/{loại} hoặc python -m app.backfill.
 """
 
 import asyncio
@@ -17,6 +19,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI, HTTPException
 
+from .backfill import backfill_asset
 from .config import ASSETS, Settings
 from .model import ModelRegistry
 from .predict import predict_asset
@@ -31,6 +34,12 @@ registry = ModelRegistry(settings.models_dir)
 # Mỗi loại tài sản 1 khoá: không train / dự đoán chồng nhau cho cùng 1 loại
 locks = {asset: threading.Lock() for asset in ASSETS}
 pending_predictions: set[str] = set()
+# Backfill khoá riêng: không chặn lượt dự đoán thường (bỏ lượt thường sẽ lại sinh khoảng trống mới)
+backfill_lock = threading.Lock()
+# Nến đã thử bù mà không dự đoán được (thiếu dữ liệu khởi động đặc trưng): không đọc lại ở lượt sau
+backfill_skip: dict[str, set[int]] = {asset: set() for asset in ASSETS}
+# Chờ sau khi khởi động rồi mới bù: backend còn đang xả hàng đợi tick dồn lúc ngừng, nến chưa gộp đủ
+BACKFILL_STARTUP_DELAY_SECONDS = 15 * 60
 # Giữ tham chiếu tới task nền (asyncio chỉ giữ tham chiếu yếu, task có thể bị dọn giữa chừng)
 background_tasks: set[asyncio.Task] = set()
 
@@ -68,6 +77,24 @@ def run_predict(asset: str) -> int:
         locks[asset].release()
 
 
+def run_backfill(asset: str) -> int:
+    if not backfill_lock.acquire(blocking=False):
+        log.info("[%s] Đang backfill, bỏ qua lượt này", asset)
+        return 0
+    try:
+        return len(backfill_asset(asset, settings, skip=backfill_skip[asset]))
+    except Exception:  # noqa: BLE001
+        log.exception("[%s] Backfill lỗi", asset)
+        return 0
+    finally:
+        backfill_lock.release()
+
+
+async def backfill_all():
+    for asset in ASSETS:
+        await asyncio.to_thread(run_backfill, asset)
+
+
 async def predict_job(asset: str):
     await asyncio.to_thread(run_predict, asset)
 
@@ -95,6 +122,7 @@ def schedule_prediction(asset: str):
 async def lifespan(_: FastAPI):
     scheduler = AsyncIOScheduler(timezone=settings.timezone)
     scheduler.add_job(train_all, CronTrigger.from_crontab(settings.train_cron, timezone=settings.timezone))
+    scheduler.add_job(backfill_all, CronTrigger.from_crontab(settings.backfill_cron, timezone=settings.timezone))
 
     consumer = None
     if settings.rabbitmq_url:
@@ -117,6 +145,12 @@ async def lifespan(_: FastAPI):
                     await asyncio.to_thread(run_train, asset)
 
             spawn(train_missing())
+
+    async def backfill_after_startup():
+        await asyncio.sleep(BACKFILL_STARTUP_DELAY_SECONDS)
+        await backfill_all()
+
+    spawn(backfill_after_startup())
 
     yield
 
@@ -167,4 +201,12 @@ async def train(asset: str, force: bool = False):
 async def predict(asset: str):
     _check_asset(asset)
     count = await asyncio.to_thread(run_predict, asset)
+    return {"asset": asset, "predictions": count}
+
+
+@app.post("/backfill/{asset}")
+async def backfill(asset: str):
+    """Bù ngay dự đoán bị thiếu (BACKFILL_HOURS giờ gần đây) bằng mô hình đang chạy ở từng thời điểm."""
+    _check_asset(asset)
+    count = await asyncio.to_thread(run_backfill, asset)
     return {"asset": asset, "predictions": count}

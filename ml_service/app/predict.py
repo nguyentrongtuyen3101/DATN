@@ -15,7 +15,7 @@ import pandas as pd
 
 from . import db
 from .calendar import bar_index, local_minute_of_day, target_time
-from .config import ASSETS, Settings
+from .config import ASSETS, AssetConfig, Settings
 from .explain import explain
 from .features import WARMUP_BARS, fill_missing_bars, prepare
 from .model import ModelRegistry
@@ -34,6 +34,42 @@ def _history_window(calendar: str, tf_minutes: int) -> timedelta:
         return timedelta(minutes=bars_needed)
     # Chứng khoán: 1 ngày chỉ có ~52 nến 5 phút, cộng thêm cuối tuần / ngày lễ
     return timedelta(days=7)
+
+
+def build_predictions(latest: pd.DataFrame, model, quantile, meta: dict, cfg: AssetConfig) -> list[dict]:
+    """
+    Dòng đặc trưng (mỗi dòng = 1 mã tại 1 nến, đã có cột bar / close / open_time) -> bản ghi dự đoán của mô hình meta.
+    Dùng chung cho dự đoán thường (nến mới nhất) và backfill (nến bị bỏ lỡ lúc hệ thống ngừng).
+    """
+    if latest.empty:
+        return []
+    X = latest[meta["features"]]
+    returns = np.clip(model.predict(X), -MAX_ABS_RETURN, MAX_ABS_RETURN)
+    # Khoảng dự đoán 80% (mô hình phân vị); luôn bao lấy dự đoán chính
+    if quantile is not None:
+        bounds = np.clip(np.sort(quantile.predict(X), axis=1), -MAX_ABS_RETURN, MAX_ABS_RETURN)
+        lows, highs = np.minimum(bounds[:, 0], returns), np.maximum(bounds[:, 1], returns)
+    else:
+        lows = highs = [None] * len(returns)
+    reasons = explain(model, X, local_minute_of_day(latest["open_time"]))
+    confidence = meta["metrics"].get("dir_acc")
+    confidence = None if confidence is None or math.isnan(confidence) else round(float(confidence), 4)
+    return [
+        {
+            "symbol_id": row.symbol_id,
+            "ticker": row.ticker,
+            "model_name": meta["model_name"],
+            "target_time": target_time(int(row.bar), cfg.horizon, cfg.calendar, cfg.tf_minutes).to_pydatetime(),
+            "base_price": float(row.close),
+            "predicted_price": float(row.close * math.exp(ret)),
+            "predicted_return": float(ret),
+            "lower_price": None if lo is None else float(row.close * math.exp(lo)),
+            "upper_price": None if hi is None else float(row.close * math.exp(hi)),
+            "confidence": confidence,
+            "explanation": why,
+        }
+        for row, ret, lo, hi, why in zip(latest.itertuples(index=False), returns, lows, highs, reasons)
+    ]
 
 
 def predict_asset(asset: str, settings: Settings, dry_run: bool = False) -> list[dict]:
@@ -71,33 +107,7 @@ def predict_asset(asset: str, settings: Settings, dry_run: bool = False) -> list
             log.info("[%s] Không mã nào có đủ nến mới để dự đoán", asset)
             return []
 
-        X = latest[features]
-        returns = np.clip(model.predict(X), -MAX_ABS_RETURN, MAX_ABS_RETURN)
-        # Khoảng dự đoán 80% (mô hình phân vị); luôn bao lấy dự đoán chính
-        if quantile is not None:
-            bounds = np.clip(np.sort(quantile.predict(X), axis=1), -MAX_ABS_RETURN, MAX_ABS_RETURN)
-            lows, highs = np.minimum(bounds[:, 0], returns), np.maximum(bounds[:, 1], returns)
-        else:
-            lows = highs = [None] * len(returns)
-        reasons = explain(model, X, local_minute_of_day(latest["open_time"]))
-        confidence = meta["metrics"].get("dir_acc")
-        confidence = None if confidence is None or math.isnan(confidence) else round(float(confidence), 4)
-        rows = [
-            {
-                "symbol_id": row.symbol_id,
-                "ticker": row.ticker,
-                "model_name": meta["model_name"],
-                "target_time": target_time(int(row.bar), cfg.horizon, cfg.calendar, cfg.tf_minutes).to_pydatetime(),
-                "base_price": float(row.close),
-                "predicted_price": float(row.close * math.exp(ret)),
-                "predicted_return": float(ret),
-                "lower_price": None if lo is None else float(row.close * math.exp(lo)),
-                "upper_price": None if hi is None else float(row.close * math.exp(hi)),
-                "confidence": confidence,
-                "explanation": why,
-            }
-            for row, ret, lo, hi, why in zip(latest.itertuples(index=False), returns, lows, highs, reasons)
-        ]
+        rows = build_predictions(latest, model, quantile, meta, cfg)
         if not dry_run:
             db.upsert_predictions(conn, rows)
 

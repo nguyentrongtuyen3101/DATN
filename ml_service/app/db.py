@@ -34,6 +34,23 @@ ON CONFLICT (symbol_id, model_name, target_time) DO UPDATE SET
     created_at = now()
 """
 
+BAR_TIMES_SQL = """
+SELECT DISTINCT c.open_time
+FROM candles c
+JOIN symbols s ON s.id = c.symbol_id
+WHERE s.asset_type = %(asset)s AND s.is_active AND s.is_tracked
+  AND c.timeframe = %(timeframe)s
+  AND c.open_time >= %(since)s AND c.open_time < %(until)s
+"""
+
+PREDICTION_COUNTS_SQL = """
+SELECT p.target_time, count(DISTINCT p.symbol_id)
+FROM predictions p
+JOIN symbols s ON s.id = p.symbol_id
+WHERE s.asset_type = %(asset)s AND p.target_time >= %(since)s
+GROUP BY p.target_time
+"""
+
 CANDLE_COLUMNS = ["symbol_id", "ticker", "open_time", "open", "high", "low", "close", "volume"]
 
 
@@ -54,6 +71,21 @@ def load_candles(
     df = pd.DataFrame(rows, columns=CANDLE_COLUMNS)
     df["open_time"] = pd.to_datetime(df["open_time"], utc=True)
     return df
+
+
+def load_bar_times(conn: psycopg.Connection, asset: str, timeframe: str, since: datetime, until: datetime) -> pd.Series:
+    """Các thời điểm mở nến mà thị trường (ít nhất 1 mã của loại tài sản) có dữ liệu, trong [since, until)."""
+    with conn.cursor() as cur:
+        cur.execute(BAR_TIMES_SQL, {"asset": asset, "timeframe": timeframe, "since": since, "until": until})
+        rows = cur.fetchall()
+    return pd.Series(pd.to_datetime([r[0] for r in rows], utc=True), dtype="datetime64[ns, UTC]")
+
+
+def prediction_counts(conn: psycopg.Connection, asset: str, since: datetime) -> dict[pd.Timestamp, int]:
+    """Số mã có dự đoán ở từng thời điểm dự đoán (target_time >= since) của 1 loại tài sản."""
+    with conn.cursor() as cur:
+        cur.execute(PREDICTION_COUNTS_SQL, {"asset": asset, "since": since})
+        return {pd.Timestamp(t).tz_convert("UTC"): int(n) for t, n in cur.fetchall()}
 
 
 def upsert_predictions(conn: psycopg.Connection, rows: list[dict]) -> int:

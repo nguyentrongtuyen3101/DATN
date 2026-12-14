@@ -67,6 +67,16 @@ def filter_symbols(df: pd.DataFrame, cfg: AssetConfig) -> pd.DataFrame:
     return df[df["symbol_id"].isin(stats.index[keep])]
 
 
+def session_mask(open_time, cfg: AssetConfig) -> np.ndarray:
+    """True = nến nằm trong giờ giao dịch (lịch "vn": 09:00-11:30, 13:00-14:45 gồm nến ATC; "24/7": mọi nến)."""
+    if cfg.calendar != "vn":
+        return np.ones(len(open_time), dtype=bool)
+    minute = local_minute_of_day(open_time)
+    return ((minute >= MORNING_OPEN) & (minute < MORNING_OPEN + MORNING_MINUTES)) | (
+        (minute >= AFTERNOON_OPEN) & (minute < AFTERNOON_OPEN + AFTERNOON_MINUTES)
+    )
+
+
 def fill_missing_bars(df: pd.DataFrame, cfg: AssetConfig) -> pd.DataFrame:
     """
     Điền nến thiếu do mã KHÔNG CÓ LỆNH KHỚP trong khung đó (mã ít thanh khoản): thời điểm cả thị trường vẫn có
@@ -79,11 +89,7 @@ def fill_missing_bars(df: pd.DataFrame, cfg: AssetConfig) -> pd.DataFrame:
     if df.empty:
         return df
     if cfg.calendar == "vn":
-        minute = local_minute_of_day(df["open_time"])
-        in_session = ((minute >= MORNING_OPEN) & (minute < MORNING_OPEN + MORNING_MINUTES)) | (
-            (minute >= AFTERNOON_OPEN) & (minute < AFTERNOON_OPEN + AFTERNOON_MINUTES)
-        )
-        df = df[in_session]
+        df = df[session_mask(df["open_time"], cfg)]
         if df.empty:  # vd dự đoán lúc nửa đêm chỉ còn nến ngoài giờ
             return df
 
