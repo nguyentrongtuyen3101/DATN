@@ -107,6 +107,10 @@ func scanCandles(rows pgx.Rows) ([]domain.Candle, error) {
 
 // touchedBuckets là CTE chung: các cặp (symbol, khung) có tick được ghi sau since ($3).
 // $1 = độ dài khung, $2 = mốc chia khung.
+//
+// Dữ liệu của từng cặp được đọc bằng LATERAL (vòng lặp từng cặp, dùng index (symbol_id, ..., thời gian)).
+// JOIN thường thì Postgres có thể chọn hash join: quét tuần tự CẢ bảng candles / prices rồi sắp xếp tràn ra đĩa.
+// Chạy mỗi 30 giây, kế hoạch đó đã đọc ~1,9 TB và ghi ~1,3 TB file tạm trong 12 giờ (14/12/2026).
 const touchedBuckets = `
 	WITH touched AS (
 		SELECT DISTINCT symbol_id, date_bin($1::interval, recorded_at, $2) AS bucket
@@ -123,19 +127,24 @@ func (r *candleRepository) AggregateFromPrices(ctx context.Context, tf domain.Ti
 	// Nhờ vậy volume nến 1m của mọi loại tài sản đều là khối lượng riêng của khung -> khung lớn chỉ cần cộng.
 	query := touchedBuckets + `,
 	agg AS (
-		SELECT t.symbol_id, t.bucket, s.asset_type,
-			(array_agg(COALESCE(p.open_price, p.price) ORDER BY p.recorded_at))[1] AS open_price,
-			MAX(COALESCE(p.high_price, p.price)) AS high_price,
-			MIN(COALESCE(p.low_price, p.price)) AS low_price,
-			(array_agg(p.price ORDER BY p.recorded_at DESC))[1] AS close_price,
-			COALESCE(SUM(p.volume), 0) AS volume_sum,
-			COALESCE(MAX(p.volume), 0) AS volume_max
+		SELECT t.symbol_id, t.bucket, s.asset_type, b.*
 		FROM touched t
 		JOIN symbols s ON s.id = t.symbol_id
-		JOIN prices p ON p.symbol_id = t.symbol_id
-			AND p.recorded_at >= t.bucket
-			AND p.recorded_at < t.bucket + $1::interval
-		GROUP BY t.symbol_id, t.bucket, s.asset_type
+		CROSS JOIN LATERAL (
+			SELECT
+				(array_agg(COALESCE(p.open_price, p.price) ORDER BY p.recorded_at))[1] AS open_price,
+				MAX(COALESCE(p.high_price, p.price)) AS high_price,
+				MIN(COALESCE(p.low_price, p.price)) AS low_price,
+				(array_agg(p.price ORDER BY p.recorded_at DESC))[1] AS close_price,
+				COALESCE(SUM(p.volume), 0) AS volume_sum,
+				COALESCE(MAX(p.volume), 0) AS volume_max,
+				count(*) AS ticks
+			FROM prices p
+			WHERE p.symbol_id = t.symbol_id
+				AND p.recorded_at >= t.bucket
+				AND p.recorded_at < t.bucket + $1::interval
+		) b
+		WHERE b.ticks > 0
 	)
 	INSERT INTO candles (id, symbol_id, timeframe, open_time, open_price, high_price, low_price, close_price, volume)
 	SELECT gen_random_uuid()::text, a.symbol_id, $4, a.bucket,
@@ -167,17 +176,23 @@ func (r *candleRepository) RollupFromCandles(ctx context.Context, base, tf domai
 	query := touchedBuckets + `
 		INSERT INTO candles (id, symbol_id, timeframe, open_time, open_price, high_price, low_price, close_price, volume)
 		SELECT gen_random_uuid()::text, t.symbol_id, $4, t.bucket,
-			(array_agg(c.open_price ORDER BY c.open_time))[1],
-			MAX(c.high_price),
-			MIN(c.low_price),
-			(array_agg(c.close_price ORDER BY c.open_time DESC))[1],
-			COALESCE(SUM(c.volume), 0)
+			b.open_price, b.high_price, b.low_price, b.close_price, b.volume
 		FROM touched t
-		JOIN candles c ON c.symbol_id = t.symbol_id
-			AND c.timeframe = $5
-			AND c.open_time >= t.bucket
-			AND c.open_time < t.bucket + $1::interval
-		GROUP BY t.symbol_id, t.bucket` + upsertCandleConflict
+		CROSS JOIN LATERAL (
+			SELECT
+				(array_agg(c.open_price ORDER BY c.open_time))[1] AS open_price,
+				MAX(c.high_price) AS high_price,
+				MIN(c.low_price) AS low_price,
+				(array_agg(c.close_price ORDER BY c.open_time DESC))[1] AS close_price,
+				COALESCE(SUM(c.volume), 0) AS volume,
+				count(*) AS bars
+			FROM candles c
+			WHERE c.symbol_id = t.symbol_id
+				AND c.timeframe = $5
+				AND c.open_time >= t.bucket
+				AND c.open_time < t.bucket + $1::interval
+		) b
+		WHERE b.bars > 0` + upsertCandleConflict
 
 	tag, err := r.pool.Exec(ctx, query, pgInterval(tf.Duration), candleOrigin, since, tf.Name, base.Name)
 	if err != nil {

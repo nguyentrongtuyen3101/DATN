@@ -63,7 +63,9 @@ type Config struct {
 	Entra      EntraConfig
 	CandleCron string
 	RiskCron   string // tính lại hồ sơ rủi ro (mặc định mỗi giờ, phút thứ 7)
-	// Lượt gộp nến đầu tiên sau khi khởi động quét lại tick ghi trong khoảng này
+	// Lượt gộp nến đầu tiên sau khi khởi động quét lại tick ghi trong khoảng này: chỉ cần phủ tick đã ghi nhưng chưa
+	// kịp gộp ngay trước lần tắt (job chạy mỗi 30 giây); tick dồn trong queue lúc ngừng mang ingested_at mới nên vẫn
+	// được gộp. Quét dài (24 giờ trước đây) = hàng triệu cặp (mã, phút), lượt đầu chạy hàng chục phút, nến đứng yên.
 	CandleStartupLookback time.Duration
 	Retention             RetentionConfig
 	// Service khác để trang quản trị hỏi trạng thái (GET <url>/health)
@@ -125,7 +127,7 @@ func Load() *Config {
 		},
 		CandleCron:            getEnv("CANDLE_AGGREGATION_CRON", "*/30 * * * * *"),
 		RiskCron:              getEnv("RISK_CRON", "0 7 * * * *"),
-		CandleStartupLookback: getEnvDuration("CANDLE_STARTUP_LOOKBACK", 24*time.Hour),
+		CandleStartupLookback: getEnvDuration("CANDLE_STARTUP_LOOKBACK", time.Hour),
 		DataCollectorURL:      getEnv("DATA_COLLECTOR_URL", "http://localhost:23001"),
 		MLServiceURL:          getEnv("ML_SERVICE_URL", "http://localhost:28000"),
 		QueueML:               getEnv("RABBITMQ_QUEUE_ML", "ml-service-queue"),

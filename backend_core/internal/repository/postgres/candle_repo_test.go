@@ -112,10 +112,12 @@ func (fx *candleFixture) aggregate(t *testing.T, since time.Time) (n1m int64) {
 	if err != nil {
 		t.Fatalf("AggregateFromPrices lỗi: %v", err)
 	}
+	prev := domain.Timeframe1m
 	for _, tf := range domain.Timeframes[1:] {
-		if _, err := fx.candles.RollupFromCandles(fx.ctx, domain.Timeframe1m, tf, since); err != nil {
+		if _, err := fx.candles.RollupFromCandles(fx.ctx, prev, tf, since); err != nil {
 			t.Fatalf("RollupFromCandles %s lỗi: %v", tf.Name, err)
 		}
+		prev = tf
 	}
 	return n1m
 }
