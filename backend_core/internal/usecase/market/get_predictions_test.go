@@ -60,6 +60,33 @@ func TestGetPredictions_WindowDefaultsAndCap(t *testing.T) {
 	}
 }
 
+func TestGetPredictions_FromOverridesHoursAndIsCapped(t *testing.T) {
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	friday := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC) // 10 ngày trước: quá 7 ngày của Hours nhưng vẫn lấy được
+	tooOld := now.AddDate(0, -3, 0)
+	cases := []struct {
+		name string
+		from time.Time
+		want time.Time
+	}{
+		{"from 10 ngày trước", friday, friday},
+		{"from quá xa bị chặn", tooOld, now.Add(-MaxPredictionLookback)},
+	}
+	for _, tc := range cases {
+		preds := &stubPredictionRepo{}
+		uc := NewGetPredictionsUsecase(&stubSymbolRepo{symbol: &domain.Symbol{ID: "s-vhm"}}, preds)
+		uc.now = func() time.Time { return now }
+
+		from := tc.from
+		if _, err := uc.Handle(context.Background(), GetPredictionsInput{Ticker: "VHM", Hours: 6, From: &from}); err != nil {
+			t.Fatal(err)
+		}
+		if !preds.gotSince.Equal(tc.want) {
+			t.Errorf("%s: since=%s, muốn %s", tc.name, preds.gotSince, tc.want)
+		}
+	}
+}
+
 func TestGetPredictions_UnknownSymbolIsNotFound(t *testing.T) {
 	uc := NewGetPredictionsUsecase(&stubSymbolRepo{err: domain.ErrNotFound}, &stubPredictionRepo{})
 	_, err := uc.Handle(context.Background(), GetPredictionsInput{Ticker: "XYZ"})

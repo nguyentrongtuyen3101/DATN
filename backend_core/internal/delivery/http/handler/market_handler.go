@@ -173,18 +173,20 @@ func (h *MarketHandler) TopSymbols(c *gin.Context) {
 	response.Success(c, http.StatusOK, "", data)
 }
 
-// GetPredictions - GET /api/v1/predictions/:symbol?hours=24
-// Dự đoán của ML service có thời điểm từ (bây giờ - hours) trở đi, gồm cả dự đoán đã tới hạn để so với giá thật.
+// GetPredictions - GET /api/v1/predictions/:symbol?hours=24 hoặc ?from=2026-12-04T00:00:00Z
+// Dự đoán của ML service có thời điểm từ (bây giờ - hours) - hoặc từ `from` nếu có - trở đi,
+// gồm cả dự đoán đã tới hạn để so với giá thật.
 func (h *MarketHandler) GetPredictions(c *gin.Context) {
 	var fieldErrs []apperror.FieldError
 	hours := parseIntQuery(c, "hours", &fieldErrs)
+	from := parseTimeQuery(c, "from", &fieldErrs)
 	if len(fieldErrs) > 0 {
 		response.HandleError(c, apperror.Validation("Tham số không hợp lệ", fieldErrs))
 		return
 	}
 
 	ticker := c.Param("symbol")
-	predictions, err := h.getPredictions.Handle(c.Request.Context(), market.GetPredictionsInput{Ticker: ticker, Hours: hours})
+	predictions, err := h.getPredictions.Handle(c.Request.Context(), market.GetPredictionsInput{Ticker: ticker, Hours: hours, From: from})
 	if err != nil {
 		response.HandleError(c, err)
 		return

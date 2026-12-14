@@ -39,9 +39,14 @@ export const getIndicator = async (
   return result.points
 }
 
-/** Dự đoán giá trong `hours` giờ gần đây trở đi, cũ -> mới (cần đăng nhập). */
-export const getPredictions = async (ticker: string, hours = 24) => {
-  const list = await apiGet<PredictionList>(`/predictions/${encodeURIComponent(ticker)}`, { hours })
+/**
+ * Khoảng dự đoán cần lấy: `hours` giờ gần đây trở đi, hoặc từ mốc `from` (RFC3339) trở đi - backend chặn tối đa 31 ngày.
+ */
+export type PredictionWindow = { hours: number } | { from: string }
+
+/** Dự đoán giá trong khoảng `window`, cũ -> mới (cần đăng nhập). */
+export const getPredictions = async (ticker: string, window: PredictionWindow) => {
+  const list = await apiGet<PredictionList>(`/predictions/${encodeURIComponent(ticker)}`, window)
   return list.predictions
 }
 

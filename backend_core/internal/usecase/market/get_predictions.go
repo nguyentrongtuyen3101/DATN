@@ -13,12 +13,17 @@ import (
 const (
 	DefaultPredictionHours = 24
 	MaxPredictionHours     = 7 * 24
+	// From xa nhất cho phép: biểu đồ cổ phiếu 300 nến 5 phút có thể trải ~2 tuần khi nghỉ lễ dài (Tết)
+	MaxPredictionLookback = 31 * 24 * time.Hour
 )
 
 type GetPredictionsInput struct {
 	Ticker string
 	// Lấy dự đoán có thời điểm từ (bây giờ - Hours) trở đi: gồm cả dự đoán đã tới hạn để so với giá thật
 	Hours int
+	// Có From thì bỏ qua Hours: lấy từ From trở đi (biểu đồ truyền thời điểm nến đầu tiên đang hiện,
+	// không phụ thuộc bây giờ - cổ phiếu sau cuối tuần/nghỉ lễ vẫn đủ dự đoán cho các nến cũ)
+	From *time.Time
 }
 
 type GetPredictionsUsecase struct {
@@ -49,7 +54,14 @@ func (uc *GetPredictionsUsecase) Handle(ctx context.Context, input GetPrediction
 		return nil, apperror.Internal(fmt.Sprintf("Không đọc được symbol %s", input.Ticker), err)
 	}
 
-	since := uc.now().Add(-time.Duration(hours) * time.Hour)
+	now := uc.now()
+	since := now.Add(-time.Duration(hours) * time.Hour)
+	if input.From != nil {
+		since = *input.From
+		if oldest := now.Add(-MaxPredictionLookback); since.Before(oldest) {
+			since = oldest
+		}
+	}
 	predictions, err := uc.predictionRepo.FindRecent(ctx, symbol.ID, since)
 	if err != nil {
 		return nil, apperror.Internal(fmt.Sprintf("Không đọc được dự đoán của %s", input.Ticker), err)

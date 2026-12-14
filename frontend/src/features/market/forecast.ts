@@ -3,17 +3,17 @@ import type { Timeframe } from './types'
 /** Khung vẽ dự đoán: thời điểm dự đoán là ranh giới nến 5 phút, khung lớn hơn sẽ lệch cột. */
 export const FORECAST_TIMEFRAMES: Timeframe[] = ['1m', '5m']
 
-/** Backend trả tối đa 7 ngày dự đoán (MaxPredictionHours). */
-const MAX_FORECAST_HOURS = 7 * 24
+const DAY_MS = 86_400_000
 
 /**
- * Số giờ dự đoán cần lấy để phủ hết các nến đang hiện: cổ phiếu 300 nến 5 phút ~ 6 phiên (qua cả cuối tuần),
- * crypto ~ 25 giờ (-> 48 giờ). Dư 1 giờ rồi làm tròn lên theo ngày để khoá cache ít đổi (biểu đồ tải lại mỗi phút).
+ * Mốc `from` để lấy dự đoán phủ hết các nến đang hiện: thời điểm nến đầu tiên, làm tròn xuống đầu ngày (UTC)
+ * để khoá cache chỉ đổi mỗi ngày một lần (biểu đồ tải lại mỗi phút, nến đầu trượt mỗi 5 phút).
+ * Tính theo nến chứ không theo "bây giờ": cổ phiếu sau cuối tuần / nghỉ lễ vẫn đủ dự đoán cho các phiên cũ.
+ * Khung không vẽ dự đoán hoặc chưa có nến -> null (không tải).
  */
-export function forecastHoursFor(timeframe: Timeframe, candles: { time: string }[] | undefined) {
+export function forecastFromFor(timeframe: Timeframe, candles: { time: string }[] | undefined) {
   const first = candles?.[0]
-  const last = candles?.at(-1)
-  if (!FORECAST_TIMEFRAMES.includes(timeframe) || !first || !last) return null
-  const spanMs = Date.parse(last.time) - Date.parse(first.time) + 3_600_000
-  return Math.min(Math.ceil(spanMs / 86_400_000) * 24, MAX_FORECAST_HOURS)
+  if (!FORECAST_TIMEFRAMES.includes(timeframe) || !first) return null
+  const day = Math.floor(Date.parse(first.time) / DAY_MS) * DAY_MS
+  return new Date(day).toISOString().replace('.000Z', 'Z')
 }
