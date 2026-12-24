@@ -203,3 +203,93 @@ func (r *RabbitMQConn) QueueStats(names []string) []domain.QueueStatus {
 	}
 	return out
 }
+
+// redriveCountHeader đếm số lần 1 message đã được đẩy lại từ DLQ về queue chính.
+const redriveCountHeader = "x-redrive-count"
+
+// RedriveResult: số message đã đẩy lại / giữ lại trong DLQ (đã thử đủ maxAttempts lần).
+type RedriveResult struct{ Moved, Kept int }
+
+// Redrive chuyển tối đa limit message từ DLQ của queue về lại queue chính để xử lý lại: tick vào DLQ vì lỗi hạ tầng
+// kéo dài (DB ngừng lâu) sẽ được lưu khi hệ thống lên lại thay vì nằm mãi. Message đã đẩy lại đủ maxAttempts lần
+// (lỗi dữ liệu - thử lại vô ích) ở lại DLQ để xem tay. Dùng publisher confirm: chỉ ack DLQ khi RabbitMQ đã nhận
+// bản đẩy lại -> không mất message nếu đứt kết nối giữa chừng (tệ nhất là trùng 1 tick, ghi DB đã upsert).
+func (r *RabbitMQConn) Redrive(queue string, maxAttempts, limit int) (RedriveResult, error) {
+	var res RedriveResult
+	dlq := queue + ".dlq"
+	ch, err := r.Channel()
+	if err != nil {
+		return res, err
+	}
+	defer ch.Close()
+	if err := ch.Confirm(false); err != nil {
+		return res, fmt.Errorf("không bật được publisher confirm: %w", err)
+	}
+	confirms := ch.NotifyPublish(make(chan amqp.Confirmation, 1))
+
+	// Message giữ lại chưa ack trong lúc lặp (Get không trả lại chúng), cuối cùng mới trả về DLQ
+	var kept []amqp.Delivery
+	defer func() {
+		for _, d := range kept {
+			d.Nack(false, true)
+		}
+	}()
+
+	for i := 0; i < limit; i++ {
+		d, ok, err := ch.Get(dlq, false)
+		if err != nil {
+			return res, fmt.Errorf("không đọc được %s: %w", dlq, err)
+		}
+		if !ok {
+			break
+		}
+		attempts := redriveCount(d.Headers)
+		if attempts >= maxAttempts {
+			kept = append(kept, d)
+			res.Kept++
+			continue
+		}
+		headers := amqp.Table{}
+		for k, v := range d.Headers {
+			headers[k] = v
+		}
+		headers[redriveCountHeader] = int32(attempts + 1)
+		msg := amqp.Publishing{
+			Headers:      headers,
+			ContentType:  d.ContentType,
+			DeliveryMode: amqp.Persistent,
+			Timestamp:    d.Timestamp,
+			Body:         d.Body,
+		}
+		// Exchange mặc định + routing key = tên queue: vào thẳng queue chính, không phát lại cho consumer khác
+		if err := ch.Publish("", queue, false, false, msg); err != nil {
+			d.Nack(false, true)
+			return res, fmt.Errorf("không đẩy lại được message về %s: %w", queue, err)
+		}
+		if c := <-confirms; !c.Ack {
+			d.Nack(false, true)
+			return res, fmt.Errorf("RabbitMQ từ chối message đẩy lại về %s", queue)
+		}
+		if err := d.Ack(false); err != nil {
+			return res, err
+		}
+		res.Moved++
+	}
+	return res, nil
+}
+
+func redriveCount(h amqp.Table) int {
+	switch v := h[redriveCountHeader].(type) {
+	case int32:
+		return int(v)
+	case int64:
+		return int(v)
+	case int:
+		return v
+	case int16:
+		return int(v)
+	case int8:
+		return int(v)
+	}
+	return 0
+}

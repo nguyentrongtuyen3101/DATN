@@ -22,6 +22,31 @@ const (
 	workerBuffer  = 64
 )
 
+// Lỗi hạ tầng (DB restart / chập chờn) thử lại tại chỗ, giãn dần, tối đa transientGiveUp rồi mới vào DLQ.
+// Trước đây chỉ requeue 1 lần: DB trục trặc vài giây là tick vào DLQ nằm mãi (23 tick ngày 9/12/2026).
+// Worker đứng chờ thì các tick sau ở lại queue (prefetch) - không mất, xử lý tiếp khi DB lên.
+var transientRetry = retryPolicy{min: 500 * time.Millisecond, max: 30 * time.Second, giveUp: 5 * time.Minute}
+
+type retryPolicy struct{ min, max, giveUp time.Duration }
+
+// retryTransient gọi fn tới khi thành công, gặp lỗi không phải hạ tầng, quá p.giveUp, hoặc ctx bị huỷ.
+func retryTransient(ctx context.Context, p retryPolicy, transient func(error) bool, fn func() error) error {
+	started := time.Now()
+	delay := p.min
+	for {
+		err := fn()
+		if err == nil || !transient(err) || time.Since(started) >= p.giveUp {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, p.max)
+	}
+}
+
 type priceJob struct {
 	delivery amqp.Delivery
 	input    processor.IngestPriceInput
@@ -145,16 +170,20 @@ func decodePrice(d amqp.Delivery) (processor.IngestPriceInput, bool) {
 
 func (c *PriceConsumer) process(ctx context.Context, job priceJob) {
 	started := time.Now()
-	err := c.usecase.Handle(ctx, job.input)
+	err := retryTransient(ctx, transientRetry, isTransient, func() error { return c.usecase.Handle(ctx, job.input) })
 	c.stats.busyNanos.Add(int64(time.Since(started)))
 
 	if err != nil {
 		c.stats.failed.Add(1)
-		// Lỗi hạ tầng (DB chập chờn) có thể tự hết -> requeue đúng 1 lần.
-		// Lỗi dữ liệu (symbol chưa đăng ký, giá sai) thử lại vô ích -> Nack thẳng, RabbitMQ chuyển vào DLQ.
-		requeue := isTransient(err) && !job.delivery.Redelivered
-		log.Printf("⚠️ Lỗi xử lý tick %s (requeue=%t): %v", job.input.Symbol, requeue, err)
-		job.delivery.Nack(false, requeue)
+		if ctx.Err() != nil {
+			// Backend đang tắt giữa lúc thử lại: trả tick về queue, lần chạy sau xử lý
+			job.delivery.Nack(false, true)
+			return
+		}
+		// Lỗi dữ liệu (symbol chưa đăng ký, giá sai) hoặc lỗi hạ tầng kéo dài quá transientGiveUp -> DLQ;
+		// job đẩy lại DLQ định kỳ sẽ thử lại tick lỗi hạ tầng sau
+		log.Printf("⚠️ Lỗi xử lý tick %s, chuyển vào DLQ: %v", job.input.Symbol, err)
+		job.delivery.Nack(false, false)
 		return
 	}
 	c.stats.processed.Add(1)

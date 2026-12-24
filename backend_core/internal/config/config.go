@@ -63,6 +63,10 @@ type Config struct {
 	Entra      EntraConfig
 	CandleCron string
 	RiskCron   string // tính lại hồ sơ rủi ro (mặc định mỗi giờ, phút thứ 7)
+	// Đẩy lại message trong DLQ về queue chính (mặc định phút 15 và 45 mỗi giờ), mỗi message tối đa
+	// DLQRedriveMaxAttempts lần - lỗi hạ tầng kéo dài được xử lý lại khi hệ thống lên, lỗi dữ liệu ở lại DLQ
+	DLQRedriveCron        string
+	DLQRedriveMaxAttempts int
 	// Lượt gộp nến đầu tiên sau khi khởi động quét lại tick ghi trong khoảng này: chỉ cần phủ tick đã ghi nhưng chưa
 	// kịp gộp ngay trước lần tắt (job chạy mỗi 30 giây); tick dồn trong queue lúc ngừng mang ingested_at mới nên vẫn
 	// được gộp. Quét dài (24 giờ trước đây) = hàng triệu cặp (mã, phút), lượt đầu chạy hàng chục phút, nến đứng yên.
@@ -127,6 +131,8 @@ func Load() *Config {
 		},
 		CandleCron:            getEnv("CANDLE_AGGREGATION_CRON", "*/30 * * * * *"),
 		RiskCron:              getEnv("RISK_CRON", "0 7 * * * *"),
+		DLQRedriveCron:        getEnv("DLQ_REDRIVE_CRON", "0 15,45 * * * *"),
+		DLQRedriveMaxAttempts: int(getEnvInt32("DLQ_REDRIVE_MAX_ATTEMPTS", 3)),
 		CandleStartupLookback: getEnvDuration("CANDLE_STARTUP_LOOKBACK", time.Hour),
 		DataCollectorURL:      getEnv("DATA_COLLECTOR_URL", "http://localhost:23001"),
 		MLServiceURL:          getEnv("ML_SERVICE_URL", "http://localhost:28000"),

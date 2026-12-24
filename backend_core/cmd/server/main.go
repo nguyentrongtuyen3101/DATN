@@ -34,6 +34,9 @@ import (
 // httpShutdownTimeout: thời gian chờ các request đang xử lý hoàn tất khi tắt service.
 const httpShutdownTimeout = 5 * time.Second
 
+// dlqRedriveBatch: số message tối đa đẩy lại mỗi queue trong 1 lượt (lượt sau làm tiếp phần còn lại)
+const dlqRedriveBatch = 5000
+
 func main() {
 	log.SetOutput(os.Stdout)
 
@@ -180,6 +183,24 @@ func main() {
 	}
 	log.Printf("📅 Job tính hồ sơ rủi ro đã lập lịch: %s", cfg.RiskCron)
 	go refreshRisk()
+
+	// Đẩy lại DLQ: message vào DLQ vì lỗi hạ tầng kéo dài (DB ngừng quá 5 phút) được xử lý lại khi hệ thống lên
+	redriveDLQ := func() {
+		for _, q := range []string{cfg.RabbitMQ.Queue, cfg.RabbitMQ.QueueSymbolSync} {
+			res, err := rmqConn.Redrive(q, cfg.DLQRedriveMaxAttempts, dlqRedriveBatch)
+			if err != nil {
+				log.Printf("❌ Lỗi đẩy lại %s.dlq: %v", q, err)
+				continue
+			}
+			if res.Moved > 0 || res.Kept > 0 {
+				log.Printf("♻️ %s.dlq: đẩy lại %d message, giữ lại %d (đã thử đủ %d lần)", q, res.Moved, res.Kept, cfg.DLQRedriveMaxAttempts)
+			}
+		}
+	}
+	if _, err := scheduler.AddFunc(cfg.DLQRedriveCron, redriveDLQ); err != nil {
+		log.Fatalf("❌ DLQ_REDRIVE_CRON=%q không hợp lệ: %v", cfg.DLQRedriveCron, err)
+	}
+	log.Printf("📅 Job đẩy lại DLQ đã lập lịch: %s (mỗi message tối đa %d lần)", cfg.DLQRedriveCron, cfg.DLQRedriveMaxAttempts)
 
 	scheduler.Start()
 

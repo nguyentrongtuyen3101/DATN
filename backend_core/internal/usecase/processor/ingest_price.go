@@ -23,10 +23,15 @@ type IngestPriceInput struct {
 	RecordedAt time.Time
 }
 
+// LiveTickMaxAge: tick cũ hơn chừng này vẫn lưu nhưng không phát realtime - lúc xả hàng đợi tồn sau sự cố hay
+// đẩy lại tick từ DLQ, phát tick cũ làm giá trên web nháy về giá của vài giờ / vài ngày trước.
+const LiveTickMaxAge = 2 * time.Minute
+
 type IngestPriceUsecase struct {
 	priceRepo   domain.PriceRepository
 	symbolRepo  domain.SymbolRepository
 	broadcaster domain.PriceBroadcaster // có thể nil: không phát realtime
+	now         func() time.Time
 }
 
 func NewIngestPriceUsecase(
@@ -34,7 +39,7 @@ func NewIngestPriceUsecase(
 	symbolRepo domain.SymbolRepository,
 	broadcaster domain.PriceBroadcaster,
 ) *IngestPriceUsecase {
-	return &IngestPriceUsecase{priceRepo: priceRepo, symbolRepo: symbolRepo, broadcaster: broadcaster}
+	return &IngestPriceUsecase{priceRepo: priceRepo, symbolRepo: symbolRepo, broadcaster: broadcaster, now: time.Now}
 }
 
 func (uc *IngestPriceUsecase) Handle(ctx context.Context, input IngestPriceInput) error {
@@ -72,7 +77,7 @@ func (uc *IngestPriceUsecase) Handle(ctx context.Context, input IngestPriceInput
 	}
 
 	// Lưu xong mới phát: client nhận được tick thì tải lại từ API cũng thấy đúng giá đó
-	if uc.broadcaster != nil {
+	if uc.broadcaster != nil && uc.now().Sub(price.RecordedAt) <= LiveTickMaxAge {
 		uc.broadcaster.Publish(domain.PriceTick{
 			Ticker:     symbol.Ticker,
 			Price:      price.Price,
