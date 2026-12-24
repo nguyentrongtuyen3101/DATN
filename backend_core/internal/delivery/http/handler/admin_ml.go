@@ -36,7 +36,9 @@ type MLModelResponse struct {
 	Symbols       int                 `json:"symbols"`
 	DataFrom      time.Time           `json:"dataFrom"`
 	DataTo        time.Time           `json:"dataTo"`
+	DataDays      int                 `json:"dataDays"` // 0 = mô hình cũ chưa ghi
 	DirAcc        *float64            `json:"dirAcc"`
+	DirBaseline   *float64            `json:"dirBaseline"`
 	Skill         *float64            `json:"skill"`
 	Coverage      *float64            `json:"coverage"`
 	IntervalWidth *float64            `json:"intervalWidth"`
@@ -47,11 +49,12 @@ type MLModelResponse struct {
 }
 
 type MLFoldResponse struct {
-	Fold     int      `json:"fold"`
-	DirAcc   *float64 `json:"dirAcc"`
-	Skill    *float64 `json:"skill"`
-	Coverage *float64 `json:"coverage"`
-	Samples  int      `json:"samples"`
+	Fold        int      `json:"fold"`
+	DirAcc      *float64 `json:"dirAcc"`
+	DirBaseline *float64 `json:"dirBaseline"`
+	Skill       *float64 `json:"skill"`
+	Coverage    *float64 `json:"coverage"`
+	Samples     int      `json:"samples"`
 }
 
 type MLFeatureResponse struct {
@@ -90,13 +93,13 @@ func toMLModelResponse(m *domain.MLModelInfo) *MLModelResponse {
 	}
 	out := &MLModelResponse{
 		ModelName: m.ModelName, TrainedAt: m.TrainedAt, Horizon: m.Horizon, Timeframe: m.Timeframe,
-		Rows: m.Rows, Symbols: m.Symbols, DataFrom: m.DataFrom, DataTo: m.DataTo,
-		DirAcc: m.Metrics.DirAcc, Skill: m.Metrics.Skill, Coverage: m.Metrics.Coverage,
+		Rows: m.Rows, Symbols: m.Symbols, DataFrom: m.DataFrom, DataTo: m.DataTo, DataDays: m.DataDays,
+		DirAcc: m.Metrics.DirAcc, DirBaseline: m.Metrics.DirBaseline, Skill: m.Metrics.Skill, Coverage: m.Metrics.Coverage,
 		IntervalWidth: m.Metrics.IntervalWidth, Corr: m.Metrics.Corr, TestSamples: m.Metrics.TestSamples,
 		Folds: []MLFoldResponse{}, TopFeatures: []MLFeatureResponse{},
 	}
 	for _, f := range m.Folds {
-		out.Folds = append(out.Folds, MLFoldResponse{Fold: f.Fold, DirAcc: f.DirAcc, Skill: f.Skill, Coverage: f.Coverage, Samples: f.Samples})
+		out.Folds = append(out.Folds, MLFoldResponse{Fold: f.Fold, DirAcc: f.DirAcc, DirBaseline: f.DirBaseline, Skill: f.Skill, Coverage: f.Coverage, Samples: f.Samples})
 	}
 	var total float64
 	for name, v := range m.FeatureImportance {

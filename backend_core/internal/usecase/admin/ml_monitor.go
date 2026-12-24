@@ -32,6 +32,7 @@ var MLAssets = []string{domain.AssetTypeCrypto, domain.AssetTypeStock, domain.As
 // MLRules: ngưỡng đánh giá mô hình. Dự đoán giá ngắn hạn rất khó: đúng chiều 52-55% đã là khá.
 type MLRules struct {
 	WeakDirAcc       float64 // đúng chiều dưới mức này (nhưng >= 50%) = yếu
+	MinDirEdge       float64 // đúng chiều phải hơn cách đoán "luôn theo chiều chiếm đa số lúc train" ít nhất chừng này, không = chỉ đi theo xu hướng cũ
 	CoverageMin      float64 // khoảng 80% phủ ngoài [min, max] = khoảng chưa chuẩn
 	CoverageMax      float64
 	CalendarShare    float64 // đặc trưng giờ / thứ chiếm >= tỉ lệ này độ quan trọng = dấu hiệu học thuộc
@@ -43,6 +44,7 @@ type MLRules struct {
 
 var DefaultMLRules = MLRules{
 	WeakDirAcc:     0.52,
+	MinDirEdge:     0.01,
 	CoverageMin:    0.70,
 	CoverageMax:    0.90,
 	CalendarShare:  0.40,
@@ -88,6 +90,10 @@ func EvaluateML(asset string, model *domain.MLModelInfo, runs []domain.ModelTrai
 		case *m.DirAcc < rules.WeakDirAcc:
 			add(MLLevelWarning, "dir_weak", map[string]any{"dirAcc": *m.DirAcc, "target": rules.WeakDirAcc})
 		}
+		// Đoán "luôn giảm" trong giai đoạn giá giảm cũng đạt 52%+: so với mức đó mới biết mô hình có học được gì
+		if m.DirBaseline != nil && *m.DirAcc >= 0.5 && *m.DirAcc-*m.DirBaseline < rules.MinDirEdge {
+			add(MLLevelWarning, "dir_no_edge", map[string]any{"dirAcc": *m.DirAcc, "baseline": *m.DirBaseline})
+		}
 	}
 	if m.Skill != nil && *m.Skill <= 0 {
 		add(MLLevelWarning, "skill_not_positive", map[string]any{"skill": *m.Skill})
@@ -123,6 +129,10 @@ func EvaluateML(asset string, model *domain.MLModelInfo, runs []domain.ModelTrai
 
 	if !model.DataFrom.IsZero() && !model.DataTo.IsZero() {
 		days := model.DataTo.Sub(model.DataFrom).Hours() / 24
+		if model.DataDays > 0 {
+			// from -> to có thể chứa quãng không có dữ liệu (collector tắt): đếm ngày thực sự có dữ liệu
+			days = float64(model.DataDays)
+		}
 		if need := rules.MinDataDays[asset]; days < need {
 			add(MLLevelInfo, "little_data", map[string]any{"days": days, "need": need})
 		}

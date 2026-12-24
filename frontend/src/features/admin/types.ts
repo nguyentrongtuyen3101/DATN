@@ -82,7 +82,9 @@ export type MLModel = {
   symbols: number
   dataFrom: string
   dataTo: string
+  dataDays: number // số ngày thực sự có dữ liệu (0 = mô hình cũ chưa ghi)
   dirAcc: number | null
+  dirBaseline: number | null // đúng chiều của cách đoán "luôn theo chiều chiếm đa số lúc train" - dirAcc phải vượt mức này
   skill: number | null
   coverage: number | null
   intervalWidth: number | null
@@ -91,6 +93,7 @@ export type MLModel = {
   folds: {
     fold: number
     dirAcc: number | null
+    dirBaseline: number | null
     skill: number | null
     coverage: number | null
     samples: number

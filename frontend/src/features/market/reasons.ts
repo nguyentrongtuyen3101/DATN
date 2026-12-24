@@ -7,6 +7,8 @@ type DynamicT = (key: string, options?: Record<string, unknown>) => string
 
 // Đặc trưng return của ML service: r_<số nến 5 phút>
 const RETURN_FEATURE = /^r_(\d+)$/
+// Xu hướng cả thị trường: mkt_r_<số nến 5 phút> (trung bình theo giá trị giao dịch của mọi mã cùng loại)
+const MARKET_FEATURE = /^mkt_r_(\d+)$/
 // Thứ Hai bất kỳ - mốc đổi số thứ trong tuần (0 = thứ Hai, như pandas) thành tên thứ theo ngôn ngữ
 const A_MONDAY = Date.UTC(2026, 9, 12)
 
@@ -25,9 +27,11 @@ export function describeReason(t: TFunction, reason: PredictionReason, locale: s
     }).format(Math.abs(fraction))
 
   const ret = RETURN_FEATURE.exec(reason.feature)
-  if (ret) {
-    return tr('market.reasons.r', {
-      period: tr(`market.reasons.period_${ret[1]}`, { defaultValue: `${Number(ret[1]) * 5}m` }),
+  const market = MARKET_FEATURE.exec(reason.feature)
+  const match = ret ?? market
+  if (match) {
+    return tr(market ? 'market.reasons.mkt' : 'market.reasons.r', {
+      period: tr(`market.reasons.period_${match[1]}`, { defaultValue: `${Number(match[1]) * 5}m` }),
       dir: tr(v >= 0 ? 'market.reasons.up' : 'market.reasons.down'),
       pct: pct(Math.expm1(v)),
     })

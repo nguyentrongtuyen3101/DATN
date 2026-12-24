@@ -48,7 +48,7 @@ const RUN_STYLE: Record<MLRun['status'], string> = {
 }
 const CALENDAR_FEATURES = new Set(['tod_sin', 'tod_cos', 'dow'])
 // Tham số cảnh báo dạng tỉ lệ (hiện %) / thời điểm (hiện "x phút trước")
-const RATIO_PARAMS = new Set(['dirAcc', 'coverage', 'share', 'min', 'max', 'target'])
+const RATIO_PARAMS = new Set(['dirAcc', 'baseline', 'coverage', 'share', 'min', 'max', 'target'])
 const TIME_PARAMS = new Set(['at', 'trainedAt', 'lastAt'])
 
 /** Tab "Mô hình AI" trang quản trị: tình trạng, cảnh báo, lịch sử train của 3 mô hình dự đoán. */
@@ -234,9 +234,22 @@ function MetricTiles({ model: m }: { model: MLModel }) {
   const tiles = [
     {
       label: t('admin.ml.metrics.dirAcc'),
-      hint: t('admin.ml.metrics.dirAccHint'),
+      hint:
+        m.dirBaseline != null
+          ? t('admin.ml.metrics.dirAccBaselineHint', {
+              baseline: percent(m.dirBaseline, intlLocale),
+            })
+          : t('admin.ml.metrics.dirAccHint'),
       value: m.dirAcc != null ? percent(m.dirAcc, intlLocale) : '—',
-      tone: m.dirAcc == null ? null : m.dirAcc < 0.5 ? 'bad' : m.dirAcc < 0.52 ? 'warn' : 'ok',
+      // Cam cả khi không hơn cách đoán theo chiều hay gặp lúc train 1 điểm (MinDirEdge của backend)
+      tone:
+        m.dirAcc == null
+          ? null
+          : m.dirAcc < 0.5
+            ? 'bad'
+            : m.dirAcc < 0.52 || (m.dirBaseline != null && m.dirAcc - m.dirBaseline < 0.01)
+              ? 'warn'
+              : 'ok',
     },
     {
       label: t('admin.ml.metrics.skill'),
@@ -307,10 +320,11 @@ function DataCard({ status }: { status: MLAssetStatus }) {
               {t('admin.ml.rows', { rows: number(m.rows), symbols: number(m.symbols) })}
             </p>
             <p className="text-muted-foreground">
-              {t('admin.ml.range', {
+              {t(m.dataDays > 0 ? 'admin.ml.rangeWithDays' : 'admin.ml.range', {
                 from: date(m.dataFrom),
                 to: date(m.dataTo),
                 days: new Intl.NumberFormat(intlLocale, { maximumFractionDigits: 1 }).format(days),
+                dataDays: number(m.dataDays),
               })}
             </p>
           </div>

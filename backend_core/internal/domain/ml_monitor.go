@@ -14,6 +14,7 @@ type MLModelInfo struct {
 	Rows              int    // số mẫu train
 	Symbols           int
 	DataFrom, DataTo  time.Time
+	DataDays          int // số ngày THỰC SỰ có dữ liệu trong [DataFrom, DataTo] (0 = mô hình cũ chưa ghi)
 	Metrics           MLMetrics
 	Folds             []MLFold
 	FeatureImportance map[string]float64
@@ -22,6 +23,7 @@ type MLModelInfo struct {
 // MLMetrics: kết quả kiểm tra walk-forward (nil = không có / không tính được).
 type MLMetrics struct {
 	DirAcc        *float64 // tỉ lệ đoán đúng chiều (0.5 = đoán bừa)
+	DirBaseline   *float64 // đúng chiều của cách đoán "luôn theo chiều chiếm đa số lúc train" (không nhìn trước đoạn kiểm tra) - DirAcc phải vượt mức này
 	Skill         *float64 // 1 - MAE / MAE của "giá không đổi" (> 0 là tốt hơn)
 	Coverage      *float64 // tỉ lệ giá thật nằm trong khoảng 80% (mong muốn ~0.8), nil = mô hình chưa có khoảng
 	IntervalWidth *float64
@@ -30,11 +32,12 @@ type MLMetrics struct {
 }
 
 type MLFold struct {
-	Fold     int
-	DirAcc   *float64
-	Skill    *float64
-	Coverage *float64
-	Samples  int
+	Fold        int
+	DirAcc      *float64
+	DirBaseline *float64
+	Skill       *float64
+	Coverage    *float64
+	Samples     int
 }
 
 // Kết quả 1 lần train (bảng model_training_runs do ML service ghi).

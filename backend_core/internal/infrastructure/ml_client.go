@@ -32,21 +32,24 @@ type mlModelJSON struct {
 		Symbols int    `json:"symbols"`
 		From    string `json:"from"`
 		To      string `json:"to"`
+		Days    int    `json:"days"`
 	} `json:"data"`
 	Metrics struct {
 		N             int      `json:"n"`
 		DirAcc        *float64 `json:"dir_acc"`
+		DirBaseline   *float64 `json:"dir_baseline"`
 		Skill         *float64 `json:"skill"`
 		Coverage      *float64 `json:"coverage"`
 		IntervalWidth *float64 `json:"interval_width"`
 		Corr          *float64 `json:"corr"`
 	} `json:"metrics"`
 	Folds []struct {
-		Fold     int      `json:"fold"`
-		DirAcc   *float64 `json:"dir_acc"`
-		Skill    *float64 `json:"skill"`
-		Coverage *float64 `json:"coverage"`
-		N        int      `json:"n"`
+		Fold        int      `json:"fold"`
+		DirAcc      *float64 `json:"dir_acc"`
+		DirBaseline *float64 `json:"dir_baseline"`
+		Skill       *float64 `json:"skill"`
+		Coverage    *float64 `json:"coverage"`
+		N           int      `json:"n"`
 	} `json:"folds"`
 	FeatureImportance map[string]float64 `json:"feature_importance"`
 }
@@ -77,16 +80,16 @@ func (c *MLServiceClient) CurrentModels(ctx context.Context) (map[string]*domain
 		}
 		info := &domain.MLModelInfo{
 			ModelName: m.ModelName, Horizon: m.Horizon, Timeframe: m.Timeframe,
-			Rows: m.Data.Rows, Symbols: m.Data.Symbols,
+			Rows: m.Data.Rows, Symbols: m.Data.Symbols, DataDays: m.Data.Days,
 			TrainedAt: parseMLTime(m.TrainedAt), DataFrom: parseMLTime(m.Data.From), DataTo: parseMLTime(m.Data.To),
 			Metrics: domain.MLMetrics{
-				DirAcc: m.Metrics.DirAcc, Skill: m.Metrics.Skill, Coverage: m.Metrics.Coverage,
+				DirAcc: m.Metrics.DirAcc, DirBaseline: m.Metrics.DirBaseline, Skill: m.Metrics.Skill, Coverage: m.Metrics.Coverage,
 				IntervalWidth: m.Metrics.IntervalWidth, Corr: m.Metrics.Corr, TestSamples: m.Metrics.N,
 			},
 			FeatureImportance: m.FeatureImportance,
 		}
 		for _, f := range m.Folds {
-			info.Folds = append(info.Folds, domain.MLFold{Fold: f.Fold, DirAcc: f.DirAcc, Skill: f.Skill, Coverage: f.Coverage, Samples: f.N})
+			info.Folds = append(info.Folds, domain.MLFold{Fold: f.Fold, DirAcc: f.DirAcc, DirBaseline: f.DirBaseline, Skill: f.Skill, Coverage: f.Coverage, Samples: f.N})
 		}
 		out[asset] = info
 	}

@@ -182,7 +182,7 @@ def models():
             **{k: meta[k] for k in ("model_name", "trained_at", "data", "metrics", "beats_naive", "feature_importance")},
             "horizon": meta["config"]["horizon"],
             "timeframe": meta["config"]["timeframe"],
-            "folds": [{k: f.get(k) for k in ("fold", "dir_acc", "skill", "coverage", "n")} for f in meta.get("folds", [])],
+            "folds": [{k: f.get(k) for k in ("fold", "dir_acc", "dir_baseline", "skill", "coverage", "n")} for f in meta.get("folds", [])],
         }
     return out
 

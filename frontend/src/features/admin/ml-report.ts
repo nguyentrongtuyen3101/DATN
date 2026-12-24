@@ -51,8 +51,10 @@ export function buildMLReport(status: MLStatus, t: TFunction, locale: string): s
       const days = (Date.parse(m.dataTo) - Date.parse(m.dataFrom)) / 86_400_000
       lines.push(
         `model: ${m.modelName} | trained: ${local(m.trainedAt)} | horizon: ${m.horizon} x ${m.timeframe}`,
-        `data: ${m.rows} rows, ${m.symbols} symbols, ${m.dataFrom} -> ${m.dataTo} (${days.toFixed(1)} days)`,
-        `metrics: dir_acc ${pct(m.dirAcc)} | skill ${num(m.skill)} | coverage80 ${pct(m.coverage)} | ` +
+        `data: ${m.rows} rows, ${m.symbols} symbols, ${m.dataFrom} -> ${m.dataTo} (` +
+          (m.dataDays > 0 ? `${m.dataDays} days with data in ` : '') +
+          `${days.toFixed(1)} days span)`,
+        `metrics: dir_acc ${pct(m.dirAcc)} | dir_baseline ${pct(m.dirBaseline)} | skill ${num(m.skill)} | coverage80 ${pct(m.coverage)} | ` +
           `interval_width ${num(m.intervalWidth)} | corr ${num(m.corr, 3)} | test_samples ${m.testSamples}`,
       )
       if (m.folds.length) {
@@ -61,7 +63,7 @@ export function buildMLReport(status: MLStatus, t: TFunction, locale: string): s
             m.folds
               .map(
                 (f) =>
-                  `#${f.fold} dir ${pct(f.dirAcc)} skill ${num(f.skill)} cov ${pct(f.coverage)} n ${f.samples}`,
+                  `#${f.fold} dir ${pct(f.dirAcc)} base ${pct(f.dirBaseline)} skill ${num(f.skill)} cov ${pct(f.coverage)} n ${f.samples}`,
               )
               .join(' | '),
         )

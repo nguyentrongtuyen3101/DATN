@@ -17,7 +17,8 @@ from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
 from . import db
-from .config import ASSETS, Settings
+from .calendar import vn_slots
+from .config import ASSETS, AssetConfig, Settings
 from .features import feature_columns, fill_missing_bars, filter_symbols, prepare, training_rows
 from .model import (
     QUANTILES,
@@ -37,6 +38,12 @@ CLOSE_GRACE = timedelta(seconds=90)
 
 class NotEnoughData(Exception):
     pass
+
+
+def compare_min_bars(cfg: AssetConfig) -> int:
+    """Số nến tối thiểu để so mô hình mới / cũ trên cùng dữ liệu: nửa ngày giao dịch (crypto 144, chứng khoán 26)."""
+    per_day = vn_slots(cfg.tf_minutes)[1] if cfg.calendar == "vn" else 24 * 60 // cfg.tf_minutes
+    return per_day // 2
 
 
 def train_asset(asset: str, settings: Settings, force: bool = False, days: int | None = None) -> dict:
@@ -67,11 +74,11 @@ def train_asset(asset: str, settings: Settings, force: bool = False, days: int |
         raise NotEnoughData(f"[{asset}] dữ liệu quá ngắn để chia lượt walk-forward")
 
     registry = ModelRegistry(settings.models_dir)
-    comparison = compare_with_current(registry, asset, data, folds, fold_model, features)
+    comparison = compare_with_current(registry, asset, data, folds, fold_model, features, compare_min_bars(cfg))
     if comparison is not None:
         log.info(
-            "[%s] So với bản đang dùng trên %d dòng mới (%s -> %s): skill mới %.4f / cũ %.4f, đúng chiều %.3f / %.3f",
-            asset, comparison["rows"], comparison["from"], comparison["to"],
+            "[%s] So với bản đang dùng trên %d dòng / %d nến mới (%s -> %s): skill mới %.4f / cũ %.4f, đúng chiều %.3f / %.3f",
+            asset, comparison["rows"], comparison["bars"], comparison["from"], comparison["to"],
             comparison["new"]["skill"], comparison["old"]["skill"],
             comparison["new"]["dir_acc"], comparison["old"]["dir_acc"],
         )
@@ -96,6 +103,8 @@ def train_asset(asset: str, settings: Settings, force: bool = False, days: int |
                 "symbols": int(data["symbol_id"].nunique()),
                 "from": str(data["open_time"].min()),
                 "to": str(data["open_time"].max()),
+                # Số ngày THỰC SỰ có dữ liệu (from -> to có thể chứa quãng collector tắt: 18/10 - 30/11/2026)
+                "days": int(data["open_time"].dt.normalize().nunique()),
                 "lookback_days": days or settings.lookback_days,
             },
             "metrics": metrics,
@@ -164,6 +173,8 @@ def print_report(meta: dict):
     print(f"Dự đoán : log-return sau {meta['config']['horizon']} nến {meta['config']['timeframe']}")
     print(f"Walk-forward ({m['folds']} lượt, {m['n']} mẫu kiểm tra):")
     print(f"  Đúng chiều tăng/giảm (dir_acc) : {m['dir_acc']:.3f}   (0.5 = đoán bừa)")
+    if m.get("dir_baseline") is not None and math.isfinite(m["dir_baseline"]):
+        print(f"  Luôn đoán theo chiều lúc train : {m['dir_baseline']:.3f}   (dir_acc phải hơn cả mức này)")
     print(f"  Skill so với 'giá không đổi'   : {m['skill']:+.4f}  (> 0 là tốt hơn)")
     print(f"  MAE {m['mae']:.5f} | MAE naive {m['mae_naive']:.5f} | RMSE {m['rmse']:.5f} | corr {m['corr']:.3f}")
     if "coverage" in m:

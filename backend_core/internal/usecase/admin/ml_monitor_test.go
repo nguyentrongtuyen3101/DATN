@@ -71,6 +71,27 @@ func TestEvaluateML_BadModel(t *testing.T) {
 	}
 }
 
+func TestEvaluateML_DirectionMustBeatOneSidedGuess(t *testing.T) {
+	m := goodModel()
+	// 55% đúng chiều nhưng đoán "luôn giảm" cũng được 54,5% -> chưa học được gì ngoài xu hướng
+	m.Metrics.DirBaseline = fp(0.545)
+	if got := codes(EvaluateML("crypto", m, nil, domain.PredictionActivity{}, mlNow, false, DefaultMLRules)); got["dir_no_edge"] != MLLevelWarning {
+		t.Errorf("không hơn cách đoán 1 chiều phải cảnh báo: %v", got)
+	}
+	m.Metrics.DirBaseline = fp(0.51)
+	if got := codes(EvaluateML("crypto", m, nil, domain.PredictionActivity{}, mlNow, false, DefaultMLRules)); got["dir_no_edge"] != "" {
+		t.Errorf("hơn cách đoán 1 chiều 4 điểm thì không cảnh báo: %v", got)
+	}
+}
+
+func TestEvaluateML_LittleDataCountsDaysWithData(t *testing.T) {
+	m := goodModel() // from -> to 40 ngày
+	m.DataDays = 10  // nhưng chỉ 10 ngày có dữ liệu (quãng giữa collector tắt)
+	if got := codes(EvaluateML("crypto", m, nil, domain.PredictionActivity{}, mlNow, false, DefaultMLRules)); got["little_data"] != MLLevelInfo {
+		t.Errorf("10 ngày có dữ liệu < 14 phải báo ít dữ liệu: %v", got)
+	}
+}
+
 func TestEvaluateML_NoModelAndMarketHours(t *testing.T) {
 	if got := codes(EvaluateML("stock", nil, nil, domain.PredictionActivity{}, mlNow, true, DefaultMLRules)); got["no_model"] != MLLevelCritical {
 		t.Errorf("chưa có mô hình phải nghiêm trọng: %v", got)

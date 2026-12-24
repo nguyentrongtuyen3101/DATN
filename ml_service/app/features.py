@@ -43,9 +43,24 @@ VOLUME_FEATURES = [
 # Giờ trong ngày (dạng vòng). Bỏ "dow" (thứ trong tuần) từ 7/12/2026: mới ~8 tuần dữ liệu = ~8 mẫu mỗi thứ, mô hình
 # học thuộc (dow đứng đầu độ quan trọng ở cổ phiếu / chỉ số, ~14% ở crypto) thay vì học quy luật.
 TIME_FEATURES = ["tod_sin", "tod_cos"]
+# Xu hướng chung của cả thị trường (mọi mã cùng loại) trong 6 / 24 / 72 nến gần nhất: log-return trung bình có trọng
+# số theo giá trị giao dịch. Thử train ngày 24/12/2026 rồi BỎ khỏi bộ đặc trưng: mọi mã cùng 1 giá trị tại 1 thời điểm
+# -> với ~32 ngày dữ liệu nó thành "nhãn ngày giờ", mô hình học thuộc từng ngày (corr crypto 0,024 -> -0,006, stock
+# 0,118 -> 0,087, index lượt 4 skill -0,155). Thử lại khi có nhiều tháng dữ liệu (nhiều đợt xu hướng khác nhau).
+# Vẫn tính trong prepare: bản crypto / stock train 24/12/2026 09:04 (có mkt_r_*) còn trong registry ~7 ngày,
+# dự đoán / backfill bằng chúng cần các cột này. Bỏ phần tính được khi các bản đó đã bị xoá (sau 31/12/2026).
+MARKET_WINDOWS = (6, 24, 72)
+MARKET_FEATURES = [f"mkt_r_{k}" for k in MARKET_WINDOWS]
+# Cửa sổ trung bình giá trị giao dịch làm trọng số (mã thanh khoản cao chi phối, mã ít giao dịch gần như không tính
+# -> lúc train (chỉ mã thanh khoản tốt) và lúc dự đoán (mọi mã) ra cùng 1 xu hướng thị trường)
+MARKET_WEIGHT_BARS = 48
+# Số nến tối thiểu có dữ liệu trong cửa sổ để tính xu hướng thị trường (sau khi collector đứt không phải chờ đủ 72 nến)
+MARKET_MIN_BARS = 24
 
 # Số nến đầu mỗi đoạn chưa đủ dữ liệu để tính đặc trưng (cửa sổ dài nhất 48, MACD cần 26 + 9)
 WARMUP_BARS = 48
+# Số nến lịch sử cần đọc để đủ mọi đặc trưng (cả cửa sổ xu hướng thị trường dài nhất)
+HISTORY_BARS = max(WARMUP_BARS, max(MARKET_WINDOWS))
 
 
 def feature_columns(cfg: AssetConfig) -> list[str]:
@@ -130,6 +145,42 @@ def _wilder(df: pd.DataFrame, col: str, period: int) -> pd.Series:
     return _seg(df, col).transform(lambda s: s.ewm(alpha=1 / period, adjust=False, min_periods=period).mean())
 
 
+def _market_trend(df: pd.DataFrame, cfg: AssetConfig) -> pd.DataFrame:
+    """
+    Cột mkt_r_<k> = tổng log-return của "cả thị trường" trong k nến tới hết nến hiện tại (chỉ nhìn quá khứ).
+    Return thị trường mỗi nến = trung bình r_1 của mọi mã có nến đó, trọng số = giá trị giao dịch TB MARKET_WEIGHT_BARS
+    nến gần nhất của mã (chỉ số không có khối lượng thật -> trọng số bằng nhau). Nến cả thị trường không có dữ liệu
+    (khoảng ATC, collector tắt) không cộng gì; cần ít nhất MARKET_MIN_BARS nến có dữ liệu trong cửa sổ.
+    """
+    if cfg.use_volume:
+        value = (df["close"] * df["volume"]).clip(lower=0)
+        weight = value.groupby(df["segment"], sort=False).transform(
+            lambda s: s.rolling(MARKET_WEIGHT_BARS, min_periods=1).mean()
+        )
+    else:
+        weight = pd.Series(1.0, index=df.index)
+    ok = df["r_1"].notna() & (weight > 0)
+    per_bar = (
+        pd.DataFrame({"bar": df.loc[ok, "bar"], "wr": df.loc[ok, "r_1"] * weight[ok], "w": weight[ok]})
+        .groupby("bar")
+        .sum()
+    )
+    out = pd.DataFrame(index=df.index, columns=MARKET_FEATURES, dtype=float)
+    if per_bar.empty:
+        return out
+    market = (per_bar["wr"] / per_bar["w"]).reindex(range(int(per_bar.index.min()), int(per_bar.index.max()) + 1))
+    # Khoảng trống ngắn (khoảng ATC 14:30 - 14:40: không khớp lệnh liên tục) = return 0 - nến kế tiếp đã gồm cả biến
+    # động của khoảng đó. Không điền thì cửa sổ ngắn thiếu nến -> nến ATC + đầu phiên sau mất đặc trưng, không dự đoán.
+    # Khoảng trống dài (collector tắt) giữ trống như ở prepare.
+    missing = market.isna()
+    run_len = missing.groupby((~missing).cumsum()).transform("sum")
+    market = market.mask(missing & (run_len <= cfg.max_gap_bars), 0.0)
+    for k, col in zip(MARKET_WINDOWS, MARKET_FEATURES):
+        trend = market.rolling(k, min_periods=min(k, MARKET_MIN_BARS)).sum()
+        out[col] = df["bar"].map(trend).to_numpy()
+    return out
+
+
 def prepare(df: pd.DataFrame, cfg: AssetConfig, with_target: bool = True) -> pd.DataFrame:
     """
     Nến [symbol_id, open_time, open, high, low, close, volume, ...] -> thêm cột bar, segment, đặc trưng
@@ -190,6 +241,7 @@ def prepare(df: pd.DataFrame, cfg: AssetConfig, with_target: bool = True) -> pd.
     # Không còn trong TIME_FEATURES nhưng vẫn tính: mô hình train trước 7/12/2026 (lưu bộ đặc trưng có dow) vẫn
     # dự đoán được cho tới lượt train mới thay thế
     df["dow"] = df["open_time"].dt.tz_convert("Asia/Ho_Chi_Minh").dt.day_of_week.to_numpy()
+    df[MARKET_FEATURES] = _market_trend(df, cfg)
 
     if with_target:
         df["target"] = _seg(df, "_lc").shift(-cfg.horizon) - df["_lc"]

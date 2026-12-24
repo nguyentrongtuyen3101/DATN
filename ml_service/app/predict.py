@@ -17,7 +17,7 @@ from . import db
 from .calendar import bar_index, local_minute_of_day, target_time
 from .config import ASSETS, AssetConfig, Settings
 from .explain import explain
-from .features import WARMUP_BARS, fill_missing_bars, prepare
+from .features import HISTORY_BARS, fill_missing_bars, prepare
 from .model import ModelRegistry
 from .train import CLOSE_GRACE
 
@@ -28,8 +28,8 @@ MAX_ABS_RETURN = 0.2
 
 
 def _history_window(calendar: str, tf_minutes: int) -> timedelta:
-    """Khoảng nến gần đây cần đọc để đủ WARMUP_BARS (+ dự phòng) cho mọi mã."""
-    bars_needed = (WARMUP_BARS + 40) * tf_minutes
+    """Khoảng nến gần đây cần đọc để đủ HISTORY_BARS (+ dự phòng) cho mọi mã."""
+    bars_needed = (HISTORY_BARS + 40) * tf_minutes
     if calendar == "24/7":
         return timedelta(minutes=bars_needed)
     # Chứng khoán: 1 ngày chỉ có ~52 nến 5 phút, cộng thêm cuối tuần / ngày lễ
